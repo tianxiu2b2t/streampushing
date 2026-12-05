@@ -110,6 +110,11 @@
       <video id="video" controls muted playsinline></video>
       <p class="hint" id="video-status">—</p>
       <ul id="videos-list" class="links"></ul>
+      <div class="row">
+        <div><label for="video-file">视频文件路径</label><input id="video-file" placeholder="./media/video1/xxx.mp4"></div>
+        <div><label for="video-name">名称</label><input id="video-name" placeholder="可选"></div>
+      </div>
+      <div class="actions"><button id="video-add" class="primary">添加 / 换源</button></div>
     </section>
 
     <section id="links-panel">
@@ -431,6 +436,36 @@
 
     loadStreams().catch((error) => { status.textContent = '加载失败: ' + error; });
     loadVideos().catch((error) => { console.error(error); });
+    document.getElementById('video-add').addEventListener('click', async () => {
+      const file = document.getElementById('video-file').value.trim();
+      const name = document.getElementById('video-name').value.trim();
+      const videoStatus = document.getElementById('video-status');
+      if (!file) { videoStatus.textContent = '请填视频文件路径'; return; }
+
+      const id = 'video' + Date.now();
+      const response = await apiWrite('/api/videos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          name: name || id,
+          file,
+          width: 1920,
+          height: 1080,
+          fps: 30,
+          bitrate_kbps: 6000,
+          preset: 'veryfast'
+        })
+      });
+
+      if (response.ok) {
+        videoStatus.textContent = '已启动: ' + (name || id);
+        loadVideos();
+      } else {
+        videoStatus.textContent = '失败: ' + (await response.text());
+      }
+    });
+
     loadLinks().catch((error) => { console.error(error); });
 
     setInterval(() => {
