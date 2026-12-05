@@ -74,6 +74,7 @@ pub struct AppState {
 }
 
 impl AppState {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         defs: Vec<StreamDef>,
         streams: Vec<Arc<StreamHandle>>,
