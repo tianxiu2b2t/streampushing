@@ -10,6 +10,7 @@ Rust + FFmpeg 的音频 / 视频 / 直播推流服务，内置常驻 Web 面板�
 
 - 本地目录 → 进程内 libav 解码 → MP3 → HTTP 广播，编码器跨曲目复用
 - `/media/{id}/audio`：MP3/ICY 直推（BASS / VCMP / 浏览器通用）
+  - BASS/VCMP 显示歌名：`?icy=1`（例：`/media/radio1/audio?icy=1&abr=128`）
   - `?q=low|balanced|high|ultra` 或 `?abr=96..320`：每连接独立音质变体
   - `?t=秒`：文件起始偏移；`?loop=1`：单曲循环
   - 每路最多 4 个变体，超出返回 429；未知/非法参数 400

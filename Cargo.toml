@@ -10,6 +10,7 @@ rust-version = "1.85"
 
 [workspace.dependencies]
 anyhow = "1"
+async-stream = "0.3"
 axum = "0.8"
 serde = { version = "1", features = ["derive"] }
 socket2 = "0.6"

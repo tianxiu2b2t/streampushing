@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.6.0] - 2026-12-05
+
+### Added
+
+- 可选 ICY 元数据：?icy=1 时按 icy-metaint: 8192 插入 StreamTitle，BASS/VCMP 可显示歌名。
+- 浏览器不解析 ICY，所以默认关闭，面板/普通播放器不受影响。
+
 ## [0.5.0] - 2026-12-05
 
 ### Changed

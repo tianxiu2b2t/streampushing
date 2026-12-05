@@ -13,6 +13,7 @@ path = "src/main.rs"
 sp-core = { path = "../core" }
 sp-media = { path = "../media" }
 anyhow.workspace = true
+async-stream.workspace = true
 axum.workspace = true
 serde.workspace = true
 socket2.workspace = true

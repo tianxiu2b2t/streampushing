@@ -32,6 +32,7 @@ struct AudioParams {
     profile: AudioProfile,
     start: Option<f64>,
     loop_one: bool,
+    icy: bool,
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
@@ -91,6 +92,7 @@ fn parse_audio_params(query: &HashMap<String, String>) -> Result<AudioParams, St
     let mut bitrate_kbps = 128usize;
     let mut start = None;
     let mut loop_one = false;
+    let mut icy = false;
 
     for (key, value) in query {
         match key.as_str() {
@@ -132,6 +134,13 @@ fn parse_audio_params(query: &HashMap<String, String>) -> Result<AudioParams, St
                     return Err("audio endpoint only supports fmt=mp3".to_owned());
                 }
             }
+            "icy" => {
+                icy = match value.as_str() {
+                    "0" => false,
+                    "1" => true,
+                    _ => return Err("icy must be 0 or 1".to_owned()),
+                };
+            }
             "token" | "_" => {}
             other => return Err(format!("unknown parameter '{other}'")),
         }
@@ -145,6 +154,7 @@ fn parse_audio_params(query: &HashMap<String, String>) -> Result<AudioParams, St
         },
         start,
         loop_one,
+        icy,
     })
 }
 
@@ -169,7 +179,6 @@ async fn audio(
     };
 
     let receiver = handle.hub.subscribe_audio();
-    let stream = ReceiverStream::new(receiver).map(Ok::<_, std::io::Error>);
 
     let mut headers = HeaderMap::new();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/mpeg"));
@@ -187,7 +196,18 @@ async fn audio(
     );
     headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
 
-    (headers, Body::from_stream(stream)).into_response()
+    if params.icy {
+        headers.insert("icy-metaint", HeaderValue::from_static("8192"));
+    }
+
+    let body = if params.icy {
+        let bus = state.bus(&id).expect("stream bus must exist");
+        Body::from_stream(icy_stream(receiver, bus))
+    } else {
+        Body::from_stream(ReceiverStream::new(receiver).map(Ok::<_, std::io::Error>))
+    };
+
+    (headers, body).into_response()
 }
 
 async fn events(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
@@ -232,4 +252,48 @@ fn too_many_variants() -> Response {
 
 async fn not_found() -> (StatusCode, Json<Value>) {
     (StatusCode::NOT_FOUND, Json(json!({ "error": "not found" })))
+}
+const ICY_METAINT: usize = 8192;
+
+/// 在音频字节之间按 icy-metaint 插入 StreamTitle 元数据（BASS/VCMP 用）。
+/// 浏览器不解析 ICY，所以只有显式 `?icy=1` 时才启用。
+fn icy_stream(
+    receiver: tokio::sync::mpsc::Receiver<axum::body::Bytes>,
+    bus: Arc<crate::hub::EventBus>,
+) -> impl tokio_stream::Stream<Item = Result<axum::body::Bytes, std::io::Error>> {
+    async_stream::stream! {
+        let mut receiver = receiver;
+        let mut since_meta = 0usize;
+
+        while let Some(chunk) = receiver.recv().await {
+            let mut data = chunk;
+
+            while !data.is_empty() {
+                let take = (ICY_METAINT - since_meta).min(data.len());
+                yield Ok(data.slice(..take));
+                since_meta += take;
+                data = data.slice(take..);
+
+                if since_meta == ICY_METAINT {
+                    let title = bus
+                        .current()
+                        .map(|event| event.title)
+                        .unwrap_or_default()
+                        .replace("'", " ");
+
+                    let text = format!("StreamTitle='{title}';");
+                    let mut meta = text.into_bytes();
+                    let blocks = meta.len().div_ceil(16);
+                    meta.resize(blocks * 16, 0);
+
+                    let mut block = Vec::with_capacity(1 + meta.len());
+                    block.push(blocks as u8);
+                    block.extend_from_slice(&meta);
+
+                    yield Ok(axum::body::Bytes::from(block));
+                    since_meta = 0;
+                }
+            }
+        }
+    }
 }
