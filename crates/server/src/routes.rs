@@ -1,9 +1,9 @@
-use std::{convert::Infallible, sync::Arc, time::Duration};
+use std::{collections::HashMap, convert::Infallible, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
     body::Body,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{
         Html, IntoResponse, Response, Sse,
@@ -12,6 +12,7 @@ use axum::{
     routing::get,
 };
 use serde_json::{Value, json};
+use sp_media::AudioProfile;
 use tokio_stream::{
     StreamExt,
     wrappers::{BroadcastStream, ReceiverStream},
@@ -19,6 +20,19 @@ use tokio_stream::{
 use tracing::warn;
 
 use crate::{hub::TrackEvent, state::AppState};
+
+const PRESETS: &[(&str, usize)] = &[
+    ("low", 96),
+    ("balanced", 128),
+    ("high", 192),
+    ("ultra", 320),
+];
+
+struct AudioParams {
+    profile: AudioProfile,
+    start: Option<f64>,
+    loop_one: bool,
+}
 
 pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
@@ -72,9 +86,85 @@ async fn list_streams(State(state): State<Arc<AppState>>) -> Json<Value> {
     Json(json!({ "streams": streams }))
 }
 
-async fn audio(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
-    let Some(handle) = state.stream(&id) else {
+fn parse_audio_params(query: &HashMap<String, String>) -> Result<AudioParams, String> {
+    let mut bitrate_kbps = 128usize;
+    let mut start = None;
+    let mut loop_one = false;
+
+    for (key, value) in query {
+        match key.as_str() {
+            "q" => {
+                let Some((_, kbps)) = PRESETS.iter().find(|(name, _)| *name == value) else {
+                    return Err(format!(
+                        "unknown preset '{value}', expected low|balanced|high|ultra"
+                    ));
+                };
+                bitrate_kbps = *kbps;
+            }
+            "abr" => {
+                let kbps = value
+                    .parse::<usize>()
+                    .map_err(|_| "abr must be an integer (kbps)".to_owned())?;
+                if !(32..=320).contains(&kbps) {
+                    return Err("abr must be within 32..=320".to_owned());
+                }
+                bitrate_kbps = kbps;
+            }
+            "t" => {
+                let seconds = value
+                    .parse::<f64>()
+                    .map_err(|_| "t must be a number (seconds)".to_owned())?;
+                if !seconds.is_finite() || !(0.0..=86_400.0).contains(&seconds) {
+                    return Err("t must be within 0..=86400 seconds".to_owned());
+                }
+                start = Some(seconds);
+            }
+            "loop" => {
+                loop_one = match value.as_str() {
+                    "0" => false,
+                    "1" => true,
+                    _ => return Err("loop must be 0 or 1".to_owned()),
+                };
+            }
+            "fmt" => {
+                if value != "mp3" {
+                    return Err("audio endpoint only supports fmt=mp3".to_owned());
+                }
+            }
+            "token" => {}
+            other => return Err(format!("unknown parameter '{other}'")),
+        }
+    }
+
+    Ok(AudioParams {
+        profile: AudioProfile {
+            sample_rate: 44_100,
+            channels: 2,
+            bitrate: bitrate_kbps * 1000,
+        },
+        start,
+        loop_one,
+    })
+}
+
+async fn audio(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let Some(def) = state.def(&id) else {
         return not_found().await.into_response();
+    };
+
+    let params = match parse_audio_params(&query) {
+        Ok(params) => params,
+        Err(err) => return bad_request(&err),
+    };
+
+    let profile = params.profile.clone();
+
+    let Some(handle) = state.variant(def, profile, params.start, params.loop_one) else {
+        return too_many_variants();
     };
 
     let receiver = handle.hub.subscribe_audio();
@@ -89,14 +179,18 @@ async fn audio(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Re
         HeaderValue::from_str(&handle.name)
             .unwrap_or_else(|_| HeaderValue::from_static("streampushing")),
     );
-    headers.insert("icy-br", HeaderValue::from_static("128"));
+    headers.insert(
+        "icy-br",
+        HeaderValue::from_str(&params.profile.bitrate.div_ceil(1000).to_string())
+            .unwrap_or_else(|_| HeaderValue::from_static("128")),
+    );
     headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
 
     (headers, Body::from_stream(stream)).into_response()
 }
 
 async fn events(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
-    let Some(handle) = state.stream(&id) else {
+    let Some(handle) = state.base(&id) else {
         return not_found().await.into_response();
     };
 
@@ -121,6 +215,18 @@ fn track_event(event: TrackEvent) -> Result<Event, Infallible> {
         .event("track")
         .json_data(event)
         .expect("serialize track event"))
+}
+
+fn bad_request(message: &str) -> Response {
+    (StatusCode::BAD_REQUEST, Json(json!({ "error": message }))).into_response()
+}
+
+fn too_many_variants() -> Response {
+    (
+        StatusCode::TOO_MANY_REQUESTS,
+        Json(json!({ "error": "too many audio variants for this stream (max 4)" })),
+    )
+        .into_response()
 }
 
 async fn not_found() -> (StatusCode, Json<Value>) {

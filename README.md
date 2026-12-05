@@ -1,18 +1,21 @@
 # streampushing
 
-Rust + FFmpeg 的音频 / 视频 / 直播推流服务，Vue 3 面板控制（Phase 1 进行中）。
+Rust + FFmpeg 的音频 / 视频 / 直播推流服务，内置常驻 Web 面板（无需前端构建）。
 
 - 需求与设计基线：[ENTRY.md](ENTRY.md)
 - 实现状态与恢复上下文：[AGENT.md](AGENT.md)
 - 变更记录：[CHANGELOG.md](CHANGELOG.md)
 
-## 当前能力
+## 当前能力（Phase 1）
 
-- 本地目录 → 进程内 libav 解码 → MP3 128kbps/44.1kHz/立体声 → HTTP 广播
+- 本地目录 → 进程内 libav 解码 → MP3 → HTTP 广播，编码器跨曲目复用
 - `/media/{id}/audio`：MP3/ICY 直推（BASS / VCMP / 浏览器通用）
+  - `?q=low|balanced|high|ultra` 或 `?abr=96..320`：每连接独立音质变体
+  - `?t=秒`：文件起始偏移；`?loop=1`：单曲循环
+  - 每路最多 4 个变体，超出返回 429；未知/非法参数 400
 - `/media/{id}/events`：SSE 推送当前曲目
-- `/api/streams`：流与曲目状态
-- `/`：内置播放页（Vue 面板完成后替换）
+- `/api/streams`：流、曲目列表与当前曲目
+- `/`：常驻面板（流选择 / 音质 / 偏移 / 循环 / 播放控制 / 直链）
 - 无听众自动暂停；慢客户端断开而不是丢帧
 
 ## 快速开始
@@ -25,10 +28,4 @@ export CARGO_HOME=$PWD/.work/cargo-home   # 沙箱内 /root/.cargo 只读时
 cargo run -p streampushing -- config.toml
 ```
 
-打开 <http://localhost:8222/>，或用播放器直接访问：
-
-```bash
-curl -N http://localhost:8222/media/radio1/audio -o radio.mp3
-```
-
-> 目录路径在 `config.toml` 的 `[[streams]]` 里配置；当前只支持默认音频档（128k/44.1k/立体声）。
+打开 <http://localhost:8222/>，服务默认监听 `0.0.0.0:8222`（局域网可直接访问）。

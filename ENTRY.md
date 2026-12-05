@@ -25,14 +25,14 @@
 
 1. 音频推流、视频推流、直播推流，统一由 Rust 后端控制。
 2. Rust + FFmpeg（优先进程内 libav）控制媒体速度与质量，替代旧方案的 subprocess + 本地文件拼接。
-3. 前端使用 Vue 3 面板控制全部后端行为。
+3. 前端使用**内置单页面板**（随二进制发布、常驻 `/`）控制后端；需要复杂交互时再引入 Vue 3。
 4. 支持三类输入：本地文件、外部链接（可缓存）、外部 RTMP 推入。
 5. 音质/画质参数可在运行时调整并持久化。
 
 ## 2. 技术栈与部署形态
 
 - **后端**：Rust 2024、axum 0.8、tokio、tracing、`ffmpeg-next` 9.x（FFmpeg 8.0.x）、SQLite（sqlx）默认 / PostgreSQL 可选。
-- **前端**：Vue 3 + Vite + TypeScript，风格参照 [TTBNetwork/webgateway](https://github.com/TTBNetwork/webgateway)（oxlint + eslint + prettier），构建产物用 `rust-embed` 打进二进制。
+- **前端**：内置单页（`crates/server/src/player.html`，`include_str!` 内嵌）——零构建、常驻、随二进制分发；Vue 3 + Vite 作为后续可选项（届时用 `rust-embed` 打包）。
 - **单文件部署**：一个可执行文件 + 一个 `config.toml` + 数据目录（缓存 / SQLite / 日志）。systemd 或 Docker 均可；由 webgateway 反代对外。
 - **平台**：Linux x86_64 优先（生产目标）；开发机同为 Linux。BASS/VCMP 客户端是 Windows 32 位，只影响「流格式验证」，不影响服务端平台。
 - **构建前置**：FFmpeg 8 头文件 + `clang/libclang`（bindgen 需要），或启用 `--features static-ffmpeg` 由源码编译（本机已有 nasm/gcc）。Phase 1 前需要一次系统依赖安装批准。
@@ -136,8 +136,9 @@ args = ["--quality", "best"]
 
 ## 7. 前端面板
 
-- 技术：Vue 3 + Vite + TS，样式对齐 webgateway；深色/浅色；中英文文案（日志保持英文）。
-- 页面：流列表与详情、源管理（本地/外链/RTMP）、播放列表与排序、质量设置、缓存管理、日志与指标、歌词显示、系统状态。
+- 技术：当前为内置单页（原生 JS + CSS，无构建步骤），常驻 `/`；深色主题，风格对齐 webgateway。Vue 3 面板待确有复杂交互需求时再引入。
+- 页面：流选择、音质档位（96/128/192/320 kbps）、起始偏移、单曲循环、播放/停止、当前曲目（SSE）、直链复制。
+- 后续：源管理（本地/外链/RTMP）、缓存管理、日志与指标、歌词显示。
 - 播放器：`<audio>` 直连 `/media/audio`；视频用 hls.js（Safari 原生 HLS）。
 - 鉴权：默认开启 Token（`Authorization: Bearer` 或登录 Cookie），可在配置中关闭；登录态可撤销。
 - 网络代理：面板可设置 HTTP/SOCKS5 代理，用于外链下载与解析；按「源/脚本」粒度配置，缺省跟随全局，再缺省读环境变量。
@@ -212,7 +213,8 @@ args = ["--quality", "best"]
 
 ## 15. 变更记录
 
-- v0.4（本轮）：许可定为 GPL-3.0-or-later；视频档位推迟到 Phase 3 前；确认无阻塞项。
+- v0.5（本轮）：面板确定为内置单页常驻（不引入 Vue 构建）；服务端默认监听 `0.0.0.0`；音频支持每连接 `q/abr/t/loop` 变体。
+- v0.4：许可定为 GPL-3.0-or-later；视频档位推迟到 Phase 3 前；确认无阻塞项。
 - v0.3：路由改为 `/media/{id}/{kind}` + query 参数；代理改为按源/脚本配置；RTMP 明确只收不发（仅自有节点可选）。
 - v0.2（本轮）：按答复收敛路由/延迟/输入/缓存/数据库/鉴权/并发/部署/许可；补充 BASS/VCMP 核对结论、安全、非功能指标、分期计划与待确认项。
 - v0.1：初稿（ENTRY.md 原始内容）。

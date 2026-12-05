@@ -6,11 +6,12 @@ mod worker;
 use std::{net::SocketAddr, sync::Arc};
 
 use sp_core::Config;
+use sp_media::AudioProfile;
 use tower_http::trace::TraceLayer;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
-use crate::state::{AppState, StreamHandle};
+use crate::state::{AppState, StreamDef, StreamHandle};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -24,20 +25,37 @@ async fn main() -> anyhow::Result<()> {
 
     let addr: SocketAddr = config.server.bind.parse()?;
 
+    let mut defs = Vec::new();
     let mut streams = Vec::new();
+
     for stream in &config.streams {
-        let handle = Arc::new(StreamHandle::new(&stream.id, &stream.name));
-        worker::spawn(Arc::clone(&handle), stream.dir.clone(), stream.order);
-        info!(stream = %handle.id, dir = %stream.dir.display(), "spawning stream");
+        let def = StreamDef {
+            id: stream.id.clone(),
+            name: stream.name.clone(),
+            dir: stream.dir.clone(),
+            order: stream.order,
+        };
+
+        let handle = Arc::new(StreamHandle::new(&def.id, &def.name));
+        worker::spawn(
+            Arc::clone(&handle),
+            def.dir.clone(),
+            def.order,
+            AudioProfile::default(),
+            None,
+            false,
+        );
+
+        info!(stream = %def.id, dir = %def.dir.display(), "spawning stream");
         streams.push(handle);
+        defs.push(def);
     }
 
-    let state = Arc::new(AppState::new(streams));
-
+    let state = Arc::new(AppState::new(defs, streams));
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    info!(%addr, "server listening");
+    info!(%addr, "server listening on all interfaces");
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())

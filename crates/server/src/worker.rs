@@ -6,15 +6,29 @@ use tracing::{error, info, warn};
 
 use crate::{hub::TrackEvent, state::StreamHandle};
 
-pub fn spawn(handle: Arc<StreamHandle>, dir: PathBuf, order: PlayOrder) {
+pub fn spawn(
+    handle: Arc<StreamHandle>,
+    dir: PathBuf,
+    order: PlayOrder,
+    profile: AudioProfile,
+    start: Option<f64>,
+    loop_one: bool,
+) {
     let name = format!("stream-{}", handle.id);
     std::thread::Builder::new()
         .name(name)
-        .spawn(move || run(handle, dir, order))
+        .spawn(move || run(handle, dir, order, profile, start, loop_one))
         .expect("failed to spawn stream worker");
 }
 
-fn run(handle: Arc<StreamHandle>, dir: PathBuf, order: PlayOrder) {
+fn run(
+    handle: Arc<StreamHandle>,
+    dir: PathBuf,
+    order: PlayOrder,
+    profile: AudioProfile,
+    start: Option<f64>,
+    loop_one: bool,
+) {
     let mut tracks = match scan(&dir) {
         Ok(tracks) => tracks,
         Err(err) => {
@@ -35,7 +49,7 @@ fn run(handle: Arc<StreamHandle>, dir: PathBuf, order: PlayOrder) {
     handle.set_tracks(tracks.iter().map(|track| track.title.clone()).collect());
     info!(stream = %handle.id, tracks = tracks.len(), "stream ready");
 
-    let mut transcoder = match Transcoder::new(AudioProfile::default()) {
+    let mut transcoder = match Transcoder::new(profile) {
         Ok(transcoder) => transcoder,
         Err(err) => {
             error!(stream = %handle.id, %err, "failed to init mp3 encoder");
@@ -44,6 +58,8 @@ fn run(handle: Arc<StreamHandle>, dir: PathBuf, order: PlayOrder) {
     };
 
     let mut index = 0usize;
+    let mut pending_offset = start;
+
     loop {
         if !handle.hub.has_subscribers() {
             std::thread::sleep(Duration::from_millis(200));
@@ -51,7 +67,9 @@ fn run(handle: Arc<StreamHandle>, dir: PathBuf, order: PlayOrder) {
         }
 
         let track = &tracks[index];
-        index = (index + 1) % tracks.len();
+        if !loop_one {
+            index = (index + 1) % tracks.len();
+        }
 
         handle.hub.set_track(TrackEvent {
             stream: handle.id.clone(),
@@ -62,7 +80,8 @@ fn run(handle: Arc<StreamHandle>, dir: PathBuf, order: PlayOrder) {
 
         info!(stream = %handle.id, track = %track.title, "playing");
 
-        if let Err(err) = transcoder.transcode(track, |bytes| {
+        let offset = pending_offset.take();
+        if let Err(err) = transcoder.transcode(track, offset, |bytes| {
             handle.hub.publish(bytes);
             handle.hub.has_subscribers()
         }) {

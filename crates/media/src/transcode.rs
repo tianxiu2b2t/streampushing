@@ -76,6 +76,7 @@ impl Transcoder {
     pub fn transcode(
         &mut self,
         track: &Track,
+        start_seconds: Option<f64>,
         mut on_packet: impl FnMut(&[u8]) -> bool,
     ) -> anyhow::Result<()> {
         let mut input = format::input(&track.path)
@@ -91,6 +92,16 @@ impl Transcoder {
         let context = codec::context::Context::from_parameters(parameters.clone())?;
         let mut decoder = context.decoder().audio()?;
         decoder.set_parameters(parameters)?;
+
+        if let Some(seconds) = start_seconds
+            && seconds > 0.0
+        {
+            let timestamp = (seconds * f64::from(ffmpeg::ffi::AV_TIME_BASE)) as i64;
+            input
+                .seek(timestamp, ..timestamp)
+                .map_err(|err| anyhow!("seek to {seconds}s failed: {err}"))?;
+            decoder.flush();
+        }
 
         let mut graph = self.build_graph(&decoder)?;
 
@@ -128,6 +139,12 @@ impl Transcoder {
             }
         }
 
+        // 起点超过文件尾部：没有任何采样，直接结束，避免送去短帧触发编码器错误。
+        if emitted == 0 {
+            std::thread::sleep(Duration::from_millis(200));
+            return Ok(());
+        }
+
         {
             let mut input = graph
                 .get("in")
@@ -148,6 +165,13 @@ impl Transcoder {
             if !got {
                 break;
             }
+
+            // libmp3lame 要求固定帧长；尾部不足一帧的采样直接丢弃（< 26ms）。
+            let frame_size = self.encoder.frame_size() as usize;
+            if frame_size > 0 && filtered.samples() < frame_size {
+                break;
+            }
+
             if !self.encode_filtered(&mut filtered, &mut on_packet)? {
                 return Ok(());
             }
