@@ -1,11 +1,13 @@
 mod hub;
 mod routes;
 mod state;
+mod station;
 mod worker;
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
+use std::sync::Mutex;
 
 use sp_core::Config;
 use sp_media::AudioProfile;
@@ -16,6 +18,7 @@ use tracing_subscriber::EnvFilter;
 
 use crate::hub::EventBus;
 use crate::state::{AppState, StreamDef, StreamHandle};
+use crate::station::Station;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -32,6 +35,7 @@ async fn main() -> anyhow::Result<()> {
     let mut defs = Vec::new();
     let mut streams = Vec::new();
     let mut buses: HashMap<String, Arc<EventBus>> = HashMap::new();
+    let mut stations: HashMap<String, Arc<Mutex<Station>>> = HashMap::new();
 
     for stream in &config.streams {
         let def = StreamDef {
@@ -44,22 +48,18 @@ async fn main() -> anyhow::Result<()> {
         let bus = Arc::new(EventBus::new());
         buses.insert(def.id.clone(), Arc::clone(&bus));
 
+        let station = Arc::new(Mutex::new(Station::new(def.dir.clone(), def.order)));
+        stations.insert(def.id.clone(), Arc::clone(&station));
+
         let handle = Arc::new(StreamHandle::with_bus(&def.id, &def.name, bus));
-        worker::spawn(
-            Arc::clone(&handle),
-            def.dir.clone(),
-            def.order,
-            AudioProfile::default(),
-            None,
-            false,
-        );
+        worker::spawn(Arc::clone(&handle), station, AudioProfile::default(), false);
 
         info!(stream = %def.id, dir = %def.dir.display(), "spawning stream");
         streams.push(handle);
         defs.push(def);
     }
 
-    let state = Arc::new(AppState::new(defs, streams, buses));
+    let state = Arc::new(AppState::new(defs, streams, buses, stations));
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 
     let listeners = bind_all(addr).await?;

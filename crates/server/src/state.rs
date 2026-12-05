@@ -9,6 +9,7 @@ use sp_media::AudioProfile;
 
 use crate::{
     hub::{EventBus, Hub},
+    station::Station,
     worker,
 };
 
@@ -28,7 +29,6 @@ pub struct StreamHandle {
     pub stream: String,
     pub name: String,
     pub hub: Arc<Hub>,
-    tracks: Mutex<Vec<String>>,
 }
 
 impl StreamHandle {
@@ -48,23 +48,16 @@ impl StreamHandle {
             stream: stream.into(),
             name: name.into(),
             hub: Arc::new(Hub::new(bus)),
-            tracks: Mutex::new(Vec::new()),
         }
-    }
-
-    pub fn set_tracks(&self, tracks: Vec<String>) {
-        *self.tracks.lock().unwrap() = tracks;
-    }
-
-    pub fn track_list(&self) -> Vec<String> {
-        self.tracks.lock().unwrap().clone()
     }
 }
 
 pub struct AppState {
     pub defs: Vec<StreamDef>,
     pub streams: Vec<Arc<StreamHandle>>,
+    base: HashMap<String, Arc<StreamHandle>>,
     buses: HashMap<String, Arc<EventBus>>,
+    stations: HashMap<String, Arc<Mutex<Station>>>,
     variants: Mutex<HashMap<String, Arc<StreamHandle>>>,
 }
 
@@ -73,11 +66,19 @@ impl AppState {
         defs: Vec<StreamDef>,
         streams: Vec<Arc<StreamHandle>>,
         buses: HashMap<String, Arc<EventBus>>,
+        stations: HashMap<String, Arc<Mutex<Station>>>,
     ) -> Self {
+        let base = streams
+            .iter()
+            .map(|handle| (handle.id.clone(), handle.clone()))
+            .collect();
+
         Self {
             defs,
             streams,
+            base,
             buses,
+            stations,
             variants: Mutex::new(HashMap::new()),
         }
     }
@@ -88,6 +89,31 @@ impl AppState {
 
     pub fn def(&self, id: &str) -> Option<&StreamDef> {
         self.defs.iter().find(|def| def.id == id)
+    }
+
+    pub fn titles(&self, id: &str) -> Vec<String> {
+        self.stations
+            .get(id)
+            .map(|station| station.lock().unwrap().titles())
+            .unwrap_or_default()
+    }
+
+    pub fn listeners(&self, id: &str) -> usize {
+        let mut total = self
+            .base
+            .get(id)
+            .map(|handle| handle.hub.listeners())
+            .unwrap_or(0);
+
+        let prefix = format!("{id}|");
+        let variants = self.variants.lock().unwrap();
+        for (key, handle) in variants.iter() {
+            if key.starts_with(&prefix) {
+                total += handle.hub.listeners();
+            }
+        }
+
+        total
     }
 
     /// 按参数取（或创建）一个音频变体。
@@ -122,20 +148,19 @@ impl AppState {
         let bus = self
             .bus(&def.id)
             .unwrap_or_else(|| Arc::new(EventBus::new()));
+        let station = self
+            .stations
+            .get(&def.id)
+            .cloned()
+            .unwrap_or_else(|| Arc::new(Mutex::new(Station::new(def.dir.clone(), def.order))));
+
         let handle = Arc::new(StreamHandle::with_variant(
             key.clone(),
             def.id.clone(),
             def.name.clone(),
             bus,
         ));
-        worker::spawn(
-            Arc::clone(&handle),
-            def.dir.clone(),
-            def.order,
-            profile,
-            start,
-            loop_one,
-        );
+        worker::spawn(Arc::clone(&handle), station, profile, loop_one);
         variants.insert(key, handle.clone());
         Some(handle)
     }
