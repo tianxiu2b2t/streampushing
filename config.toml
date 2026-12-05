@@ -1,0 +1,22 @@
+# streampushing 运行配置（示例可直接用）
+[server]
+bind = "0.0.0.0:8222"
+
+[log]
+level = "info"
+json = false
+
+[auth]
+# Phase 1 接入鉴权中间件后默认开启；token 为空时拒绝启动
+enabled = false
+token = ""
+
+[cache]
+dir = "./data/cache"
+size_mb = 2048
+
+[[streams]]
+id = "radio1"
+name = "Radio 1"
+dir = "./media/radio1"
+order = "seq"
