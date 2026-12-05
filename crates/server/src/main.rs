@@ -128,6 +128,7 @@ async fn main() -> anyhow::Result<()> {
         videos,
         data_dir.join("cache"),
         store,
+        config.auth.clone(),
     ));
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 

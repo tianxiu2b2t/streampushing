@@ -1,6 +1,8 @@
 pub mod config;
 
-pub use config::{Config, IngestConfig, LinkConfig, PlayOrder, StreamConfig, VideoConfig};
+pub use config::{
+    AuthConfig, Config, IngestConfig, LinkConfig, PlayOrder, StreamConfig, VideoConfig,
+};
 
 pub const APP_NAME: &str = "streampushing";
 

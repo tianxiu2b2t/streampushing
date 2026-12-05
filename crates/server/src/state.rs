@@ -30,6 +30,9 @@ pub struct StreamHandle {
     pub stream: String,
     pub name: String,
     pub hub: Arc<Hub>,
+    pub paused: std::sync::atomic::AtomicBool,
+    pub skip: std::sync::atomic::AtomicBool,
+    pub shutdown: std::sync::atomic::AtomicBool,
 }
 
 impl StreamHandle {
@@ -49,6 +52,9 @@ impl StreamHandle {
             stream: stream.into(),
             name: name.into(),
             hub: Arc::new(Hub::new(bus)),
+            paused: std::sync::atomic::AtomicBool::new(false),
+            skip: std::sync::atomic::AtomicBool::new(false),
+            shutdown: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
@@ -62,6 +68,8 @@ pub struct AppState {
     videos: HashMap<String, Arc<VideoHandle>>,
     cache_dir: PathBuf,
     store: Arc<crate::store::Store>,
+    auth_enabled: bool,
+    auth_token: String,
     variants: Mutex<HashMap<String, Arc<StreamHandle>>>,
 }
 
@@ -74,6 +82,7 @@ impl AppState {
         videos: HashMap<String, Arc<VideoHandle>>,
         cache_dir: PathBuf,
         store: Arc<crate::store::Store>,
+        auth: sp_core::AuthConfig,
     ) -> Self {
         let base = streams
             .iter()
@@ -89,6 +98,8 @@ impl AppState {
             videos,
             cache_dir,
             store,
+            auth_enabled: auth.enabled,
+            auth_token: auth.token,
             variants: Mutex::new(HashMap::new()),
         }
     }
@@ -99,6 +110,22 @@ impl AppState {
 
     pub fn def(&self, id: &str) -> Option<&StreamDef> {
         self.defs.iter().find(|def| def.id == id)
+    }
+
+    pub fn auth_enabled(&self) -> bool {
+        self.auth_enabled
+    }
+
+    pub fn auth_token(&self) -> &str {
+        &self.auth_token
+    }
+
+    pub fn stream(&self, id: &str) -> Option<Arc<StreamHandle>> {
+        self.streams.iter().find(|handle| handle.id == id).cloned()
+    }
+
+    pub fn station(&self, id: &str) -> Option<Arc<Mutex<Station>>> {
+        self.stations.get(id).cloned()
     }
 
     pub fn store(&self) -> &crate::store::Store {

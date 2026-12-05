@@ -84,6 +84,9 @@
       <button id="play" class="primary">播放</button>
       <button id="stop">停止</button>
       <button id="sync">同步到直播</button>
+      <button id="pause">暂停推流</button>
+      <button id="resume">继续推流</button>
+      <button id="next">切歌</button>
     </div>
     <div id="status"></div>
 
@@ -128,6 +131,38 @@
       if (loop === '1') params.set('loop', '1');
       return '/media/' + streamId + '/audio?' + params.toString();
     }
+
+    async function apiWrite(url, options = {}) {
+      const token = localStorage.getItem('sp_token');
+      const headers = { ...(options.headers || {}) };
+      if (token) headers.Authorization = 'Bearer ' + token;
+
+      let response = await fetch(url, { ...options, headers });
+      if (response.status === 401) {
+        const input = prompt('管理 Token');
+        if (input) {
+          localStorage.setItem('sp_token', input);
+          headers.Authorization = 'Bearer ' + input;
+          response = await fetch(url, { ...options, headers });
+        }
+      }
+      return response;
+    }
+
+    async function control(action) {
+      const id = $('stream').value;
+      if (!id) return;
+      const response = await apiWrite('/api/streams/' + id + '/control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action })
+      });
+      status.textContent = response.ok ? ('已执行: ' + action) : ('失败: HTTP ' + response.status);
+    }
+
+    $('pause').addEventListener('click', () => control('stop'));
+    $('resume').addEventListener('click', () => control('start'));
+    $('next').addEventListener('click', () => control('next'));
 
     function connectEvents(streamId) {
       if (source) source.close();
@@ -284,7 +319,7 @@
         const remove = document.createElement('button');
         remove.textContent = '删除';
         remove.addEventListener('click', async () => {
-          await fetch('/api/links/' + encodeURIComponent(link.id), { method: 'DELETE' });
+          await apiWrite('/api/links/' + encodeURIComponent(link.id), { method: 'DELETE' });
           loadLinks();
         });
         item.append(name, url, remove);
@@ -299,7 +334,7 @@
       if (!url) { linksStatus.textContent = '请填 URL'; return; }
 
       const id = 'link' + Date.now();
-      const response = await fetch('/api/links', {
+      const response = await apiWrite('/api/links', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, name: name || id, url })

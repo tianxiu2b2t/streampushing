@@ -36,6 +36,37 @@ struct AudioParams {
     icy: bool,
 }
 
+#[derive(serde::Deserialize)]
+struct ControlBody {
+    action: String,
+}
+
+async fn control_stream(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<ControlBody>,
+) -> Response {
+    let Some(handle) = state.stream(&id) else {
+        return not_found().await.into_response();
+    };
+
+    use std::sync::atomic::Ordering;
+
+    match body.action.as_str() {
+        "start" => handle.paused.store(false, Ordering::Relaxed),
+        "stop" => handle.paused.store(true, Ordering::Relaxed),
+        "next" => {
+            if let Some(station) = state.station(&id) {
+                station.lock().unwrap().skip();
+            }
+            handle.skip.store(true, Ordering::Relaxed);
+        }
+        other => return bad_request(&format!("unknown action '{other}'")),
+    }
+
+    Json(json!({ "ok": true })).into_response()
+}
+
 pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/", get(player))
@@ -52,8 +83,56 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/media/{id}/video/{*path}", get(video_asset))
         .route("/media/{id}/mixed/{*path}", get(mixed_asset))
         .route("/media/{id}/mixed", get(mixed_entry))
+        .route(
+            "/api/streams/{id}/control",
+            axum::routing::post(control_stream),
+        )
         .fallback(not_found)
-        .with_state(state)
+        .with_state(state.clone())
+        .route_layer(axum::middleware::from_fn_with_state(
+            state,
+            require_write_token,
+        ))
+}
+
+async fn require_write_token(
+    State(state): State<Arc<AppState>>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    if !state.auth_enabled() || request.method().is_safe() {
+        return next.run(request).await;
+    }
+
+    let token = state.auth_token();
+    let expected = format!("Bearer {token}");
+
+    let header_ok = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value == expected)
+        .unwrap_or(false);
+
+    let query_ok = request
+        .uri()
+        .query()
+        .map(|query| {
+            query
+                .split('&')
+                .any(|pair| pair == format!("token={token}"))
+        })
+        .unwrap_or(false);
+
+    if header_ok || query_ok {
+        next.run(request).await
+    } else {
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "token required" })),
+        )
+            .into_response()
+    }
 }
 
 async fn player() -> Html<&'static str> {

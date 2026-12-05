@@ -100,6 +100,27 @@ impl Station {
         self.playlist = playlist;
     }
 
+    /// 跳到下一首（从 0 开始），所有变体共享。
+    pub fn skip(&mut self) {
+        if self.playlist.len() < 2 {
+            return;
+        }
+
+        let Some((track, _)) = self.current() else {
+            return;
+        };
+
+        if let Some(position) = self
+            .playlist
+            .iter()
+            .position(|(item, _)| item.path == track.path)
+        {
+            let next = (position + 1) % self.playlist.len();
+            self.playlist.rotate_left(next);
+            self.epoch = Instant::now();
+        }
+    }
+
     pub fn titles(&self) -> Vec<String> {
         self.playlist
             .iter()

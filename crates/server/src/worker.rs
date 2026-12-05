@@ -39,9 +39,21 @@ fn run(
     let mut looped_track: Option<Track> = None;
 
     loop {
+        if handle.shutdown.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+
         if last_refresh.elapsed() >= Duration::from_secs(2) {
             station.lock().unwrap().refresh();
             last_refresh = Instant::now();
+        }
+
+        if handle.paused.load(std::sync::atomic::Ordering::Relaxed) {
+            if handle.hub.has_subscribers() {
+                let _ = transcoder.silence(0.5, |bytes| handle.hub.publish(bytes));
+            }
+            std::thread::sleep(Duration::from_millis(500));
+            continue;
         }
 
         if !handle.hub.has_subscribers() {
@@ -76,7 +88,10 @@ fn run(
 
         let result = transcoder.transcode(&track, Some(offset), |bytes| {
             handle.hub.publish(bytes);
-            handle.hub.has_subscribers()
+            !handle
+                .skip
+                .swap(false, std::sync::atomic::Ordering::Relaxed)
+                && handle.hub.has_subscribers()
         });
 
         if let Err(err) = result {
