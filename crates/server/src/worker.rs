@@ -56,7 +56,10 @@ fn run(
         };
 
         let Some((track, offset)) = selected else {
-            std::thread::sleep(Duration::from_secs(1));
+            if handle.hub.has_subscribers() {
+                let _ = transcoder.silence(0.5, |bytes| handle.hub.publish(bytes));
+            }
+            std::thread::sleep(Duration::from_millis(500));
             continue;
         };
 

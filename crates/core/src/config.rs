@@ -10,6 +10,8 @@ pub struct Config {
     pub auth: AuthConfig,
     pub cache: CacheConfig,
     pub streams: Vec<StreamConfig>,
+    pub videos: Vec<VideoConfig>,
+    pub ingests: Vec<IngestConfig>,
 }
 
 impl Config {
@@ -97,6 +99,64 @@ impl Default for StreamConfig {
             name: "Default".to_owned(),
             dir: PathBuf::from("./media"),
             order: PlayOrder::Seq,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct VideoConfig {
+    pub id: String,
+    pub name: String,
+    pub file: PathBuf,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub bitrate_kbps: u32,
+    pub preset: String,
+}
+
+impl Default for VideoConfig {
+    fn default() -> Self {
+        Self {
+            id: "video1".to_owned(),
+            name: "Video 1".to_owned(),
+            file: PathBuf::from("./media/video1/demo.mp4"),
+            width: 1280,
+            height: 720,
+            fps: 30,
+            bitrate_kbps: 2500,
+            preset: "veryfast".to_owned(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct IngestConfig {
+    pub id: String,
+    pub name: String,
+    pub key: String,
+    pub port: u16,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub bitrate_kbps: u32,
+    pub preset: String,
+}
+
+impl Default for IngestConfig {
+    fn default() -> Self {
+        Self {
+            id: "live1".to_owned(),
+            name: "Live 1".to_owned(),
+            key: "secret".to_owned(),
+            port: 1935,
+            width: 1280,
+            height: 720,
+            fps: 30,
+            bitrate_kbps: 2500,
+            preset: "veryfast".to_owned(),
         }
     }
 }

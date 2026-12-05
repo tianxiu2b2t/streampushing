@@ -31,6 +31,7 @@ impl Default for AudioProfile {
 pub struct Transcoder {
     encoder: codec::encoder::Audio,
     profile: AudioProfile,
+    layout: ChannelLayout,
     pts: i64,
 }
 
@@ -64,12 +65,50 @@ impl Transcoder {
         Ok(Self {
             encoder,
             profile,
+            layout,
             pts: 0,
         })
     }
 
     pub fn profile(&self) -> &AudioProfile {
         &self.profile
+    }
+
+    /// 没有内容可播时输出静音 MP3，避免客户端因为长时间无数据而断开。
+    pub fn silence(
+        &mut self,
+        seconds: f64,
+        mut on_packet: impl FnMut(&[u8]),
+    ) -> anyhow::Result<()> {
+        let rate = self.profile.sample_rate as f64;
+        let frame_size = match self.encoder.frame_size() {
+            0 => 1152,
+            size => size as usize,
+        };
+        let format = self.encoder.format();
+        let mut remaining = (seconds * rate).round() as usize;
+
+        while remaining >= frame_size {
+            let mut frame = frame::Audio::new(format, frame_size, self.layout);
+            for plane in 0..frame.planes() {
+                frame.data_mut(plane).fill(0);
+            }
+
+            frame.set_pts(Some(self.pts));
+            self.pts += frame_size as i64;
+            self.encoder.send_frame(&frame)?;
+
+            let mut packet = Packet::empty();
+            while self.encoder.receive_packet(&mut packet).is_ok() {
+                if let Some(data) = packet.data() {
+                    on_packet(data);
+                }
+            }
+
+            remaining -= frame_size;
+        }
+
+        Ok(())
     }
 
     /// 解码整个文件并按实时节奏回调 MP3 字节。回调中拿到的是完整帧边界数据。

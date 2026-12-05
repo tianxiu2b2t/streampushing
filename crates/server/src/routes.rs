@@ -42,8 +42,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/readyz", get(readyz))
         .route("/api/version", get(api_version))
         .route("/api/streams", get(list_streams))
+        .route("/api/videos", get(list_videos))
         .route("/media/{id}/audio", get(audio))
         .route("/media/{id}/events", get(events))
+        .route("/media/{id}/video/{*path}", get(video_asset))
         .fallback(not_found)
         .with_state(state)
 }
@@ -68,6 +70,57 @@ async fn api_version() -> Json<Value> {
         "name": sp_core::APP_NAME,
         "version": sp_core::version(),
     }))
+}
+
+async fn list_videos(State(state): State<Arc<AppState>>) -> Json<Value> {
+    let videos: Vec<Value> = state
+        .videos()
+        .iter()
+        .map(|handle| {
+            json!({
+                "id": handle.id,
+                "name": handle.name,
+                "playlist": format!("/media/{}/video/index.m3u8", handle.id),
+            })
+        })
+        .collect();
+
+    Json(json!({ "videos": videos }))
+}
+
+async fn video_asset(
+    State(state): State<Arc<AppState>>,
+    Path((id, rest)): Path<(String, String)>,
+) -> Response {
+    let Some(handle) = state.video(&id) else {
+        return not_found().await.into_response();
+    };
+
+    let candidate = handle.dir.join(rest.trim_start_matches('/'));
+    let Ok(path) = candidate.canonicalize() else {
+        return not_found().await.into_response();
+    };
+
+    if !path.starts_with(&handle.dir) {
+        return not_found().await.into_response();
+    }
+
+    let Ok(data) = tokio::fs::read(&path).await else {
+        return not_found().await.into_response();
+    };
+
+    let mime = match path.extension().and_then(|ext| ext.to_str()).unwrap_or("") {
+        "m3u8" => "application/vnd.apple.mpegurl",
+        "ts" => "video/mp2t",
+        "m4s" => "video/iso.segment",
+        _ => "application/octet-stream",
+    };
+
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+
+    (headers, data).into_response()
 }
 
 async fn list_streams(State(state): State<Arc<AppState>>) -> Json<Value> {

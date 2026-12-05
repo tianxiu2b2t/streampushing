@@ -13,6 +13,9 @@
       border-radius: 16px; background: var(--panel); }
     header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
     h1 { margin: 0; font-size: 18px; letter-spacing: .02em; }
+    h2 { font-size: 15px; margin: 0 0 10px; }
+    video { width: 100%; border-radius: 10px; background: #000; }
+    #video-panel { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 18px; }
     .hint { color: var(--muted); font-size: 12px; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
     label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
@@ -83,8 +86,15 @@
     </div>
 
     <div class="meta"><span class="label">当前播放</span><span id="track">—</span></div>
+
+    <section id="video-panel" hidden>
+      <h2>视频（HLS）</h2>
+      <video id="video" controls muted playsinline></video>
+      <p class="hint" id="video-status">—</p>
+    </section>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const player = $('player');
@@ -205,7 +215,34 @@
       status.textContent = '已重新连接直播头';
     });
 
+    async function loadVideos() {
+      const response = await fetch('/api/videos');
+      const data = await response.json();
+      if (!data.videos || !data.videos.length) return;
+
+      const video = document.getElementById('video');
+      const panel = document.getElementById('video-panel');
+      const videoStatus = document.getElementById('video-status');
+      const item = data.videos[0];
+
+      panel.hidden = false;
+      videoStatus.textContent = item.name;
+
+      if (window.Hls && window.Hls.isSupported()) {
+        const hls = new window.Hls({ liveSyncDurationCount: 2 });
+        hls.on(window.Hls.Events.ERROR, (_event, info) => {
+          videoStatus.textContent = 'HLS 错误: ' + info.type;
+        });
+        hls.loadSource(item.playlist);
+        hls.attachMedia(video);
+      } else {
+        video.src = item.playlist;
+        videoStatus.textContent = item.name + '（使用原生 HLS）';
+      }
+    }
+
     loadStreams().catch((error) => { status.textContent = '加载失败: ' + error; });
+    loadVideos().catch((error) => { console.error(error); });
   </script>
 </body>
 </html>

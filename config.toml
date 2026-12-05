@@ -22,3 +22,22 @@ id = "radio1"
 name = "Radio 1"
 dir = "./media/radio1"
 order = "seq"
+[[videos]]
+id = "video1"
+name = "Video 1"
+file = "./media/video1/demo.mp4"
+width = 1280
+height = 720
+fps = 30
+bitrate_kbps = 2500
+preset = "veryfast"
+[[ingests]]
+id = "live1"
+name = "Live 1"
+key = "secret"
+port = 1935
+width = 1280
+height = 720
+fps = 30
+bitrate_kbps = 2500
+preset = "veryfast"

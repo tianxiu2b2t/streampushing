@@ -2,10 +2,12 @@ mod hub;
 mod routes;
 mod state;
 mod station;
+mod video;
 mod worker;
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -59,7 +61,26 @@ async fn main() -> anyhow::Result<()> {
         defs.push(def);
     }
 
-    let state = Arc::new(AppState::new(defs, streams, buses, stations));
+    let data_dir = config
+        .cache
+        .dir
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+
+    let mut videos = HashMap::new();
+    for video in &config.videos {
+        let handle = video::spawn(video, &data_dir);
+        info!(video = %handle.id, file = %video.file.display(), "hls stream ready");
+        videos.insert(handle.id.clone(), handle);
+    }
+    for ingest in &config.ingests {
+        let handle = video::spawn_ingest(ingest, &data_dir);
+        info!(ingest = %handle.id, port = ingest.port, "rtmp ingest ready");
+        videos.insert(handle.id.clone(), handle);
+    }
+
+    let state = Arc::new(AppState::new(defs, streams, buses, stations, videos));
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 
     let listeners = bind_all(addr).await?;

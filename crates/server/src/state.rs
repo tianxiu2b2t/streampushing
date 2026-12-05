@@ -10,6 +10,7 @@ use sp_media::AudioProfile;
 use crate::{
     hub::{EventBus, Hub},
     station::Station,
+    video::VideoHandle,
     worker,
 };
 
@@ -58,6 +59,7 @@ pub struct AppState {
     base: HashMap<String, Arc<StreamHandle>>,
     buses: HashMap<String, Arc<EventBus>>,
     stations: HashMap<String, Arc<Mutex<Station>>>,
+    videos: HashMap<String, Arc<VideoHandle>>,
     variants: Mutex<HashMap<String, Arc<StreamHandle>>>,
 }
 
@@ -67,6 +69,7 @@ impl AppState {
         streams: Vec<Arc<StreamHandle>>,
         buses: HashMap<String, Arc<EventBus>>,
         stations: HashMap<String, Arc<Mutex<Station>>>,
+        videos: HashMap<String, Arc<VideoHandle>>,
     ) -> Self {
         let base = streams
             .iter()
@@ -79,6 +82,7 @@ impl AppState {
             base,
             buses,
             stations,
+            videos,
             variants: Mutex::new(HashMap::new()),
         }
     }
@@ -89,6 +93,14 @@ impl AppState {
 
     pub fn def(&self, id: &str) -> Option<&StreamDef> {
         self.defs.iter().find(|def| def.id == id)
+    }
+
+    pub fn video(&self, id: &str) -> Option<Arc<VideoHandle>> {
+        self.videos.get(id).cloned()
+    }
+
+    pub fn videos(&self) -> Vec<Arc<VideoHandle>> {
+        self.videos.values().cloned().collect()
     }
 
     pub fn titles(&self, id: &str) -> Vec<String> {

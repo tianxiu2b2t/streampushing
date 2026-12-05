@@ -19,6 +19,31 @@ Rust + FFmpeg 的音频 / 视频 / 直播推流服务，内置常驻 Web 面板�
 - `/`：常驻面板（流选择 / 音质 / 偏移 / 循环 / 播放控制 / 直链）
 - 无听众自动暂停；慢客户端断开而不是丢帧
 
+## 视频 / RTMP（Phase 3）
+
+- 本地视频循环转 HLS：`[[videos]]`，播放地址 `/media/{id}/video/index.m3u8`
+- RTMP 接入：`[[ingests]]`，OBS 推 `rtmp://<host>:1935/live/<key>`，输出同样的 HLS
+- 面板底部有 HLS 播放器（hls.js）
+- 没有可播内容时音频输出静音，不会让 BASS/VCMP 断流
+
+```toml
+[[videos]]
+id = "video1"
+name = "Video 1"
+file = "./media/video1/demo.mp4"
+width = 1280
+height = 720
+fps = 30
+bitrate_kbps = 2500
+preset = "veryfast"
+
+[[ingests]]
+id = "live1"
+name = "Live 1"
+key = "secret"
+port = 1935
+```
+
 ## 快速开始
 
 ```bash

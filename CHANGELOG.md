@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.7.0] - 2026-12-05
+
+### Added
+
+- 视频 HLS：[[videos]] 配置本地视频，ffmpeg 循环编码为 2s 分段 HLS，
+  地址 /media/{id}/video/index.m3u8，分片同路径；面板内置 hls.js 播放器。
+- RTMP 接入：[[ingests]] 配置端口/推流 key，OBS 推 rtmp://host:1935/live/<key>
+ 后自动转成同样的 HLS。
+- 空流保活：没有可播内容时输出静音 MP3，BASS/VCMP 不会因长时间无数据断开。
+- /api/videos 返回视频与 RTMP 流的播放列表地址。
+
 ## [0.6.0] - 2026-12-05
 
 ### Added
