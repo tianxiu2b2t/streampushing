@@ -43,6 +43,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/version", get(api_version))
         .route("/api/streams", get(list_streams))
         .route("/api/videos", get(list_videos))
+        .route("/api/status", get(api_status))
         .route("/media/{id}/audio", get(audio))
         .route("/media/{id}/events", get(events))
         .route("/media/{id}/video/{*path}", get(video_asset))
@@ -69,6 +70,19 @@ async fn api_version() -> Json<Value> {
     Json(json!({
         "name": sp_core::APP_NAME,
         "version": sp_core::version(),
+    }))
+}
+
+async fn api_status(State(state): State<Arc<AppState>>) -> Json<Value> {
+    let dir = state.cache_dir().clone();
+    let cache_bytes = tokio::task::spawn_blocking(move || crate::cache::usage(&dir))
+        .await
+        .unwrap_or(0);
+
+    Json(json!({
+        "cache_bytes": cache_bytes,
+        "streams": state.streams.len(),
+        "videos": state.videos().len(),
     }))
 }
 

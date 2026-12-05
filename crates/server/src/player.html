@@ -40,7 +40,7 @@
   <main>
     <header>
       <h1>streampushing</h1>
-      <span class="hint"><span id="buffer">—</span> · <span id="now">—</span></span>
+      <span class="hint"><span id="buffer">—</span> · <span id="cache">—</span> · <span id="now">—</span></span>
     </header>
     <div class="row">
       <div>
@@ -241,8 +241,19 @@
       }
     }
 
+    async function loadStatus() {
+      try {
+        const response = await fetch('/api/status');
+        const data = await response.json();
+        document.getElementById('cache').textContent =
+          '缓存 ' + (data.cache_bytes / 1048576).toFixed(1) + 'MB';
+      } catch (_) {}
+    }
+
     loadStreams().catch((error) => { status.textContent = '加载失败: ' + error; });
     loadVideos().catch((error) => { console.error(error); });
+    loadStatus();
+    setInterval(loadStatus, 10000);
   </script>
 </body>
 </html>

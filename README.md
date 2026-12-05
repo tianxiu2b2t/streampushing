@@ -56,6 +56,21 @@ proxy = "http://192.168.2.253:7890"   # 可选，缺省用 [proxy] 或环境变�
 
 下载落到 `data/cache/links/<id>/`，完成后按普通流播放：`/media/<id>/audio`。
 
+需要解析器（163/bilibili 之类）时：
+
+```toml
+[[links]]
+id = "music163"
+name = "网易云"
+url = ""
+resolver = "node"
+script = "scripts/163.mjs"
+args = ["--id", "123456"]
+```
+
+脚本可以把媒体写到 `OUTPUT` 指定的路径，也可以直接 print 一个 http(s)/file URL。
+缓存总量由 `[cache] size_mb` 控制（默认 2048），超出后按最旧文件淘汰。
+
 ## 快速开始
 
 ```bash

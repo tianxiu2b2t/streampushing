@@ -2,6 +2,16 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.9.0] - 2026-12-05
+
+### Added
+
+- 缓存 LRU：data/cache 超过 cache.size_mb 时按最旧 mtime 淘汰，60 秒巡检一次；
+  最近 10 分钟写过的文件跳过，外链被淘汰后自动重新下载。
+- Node 解析器：[[links]] resolver = "node" + script，脚本可用 OUTPUT 环境变量写文件，
+  或直接输出 http(s)/file URL；宿主再决定下载还是直接用。
+- /api/status 返回缓存字节数、流数量、视频数量；面板顶部显示缓存占用。
+
 ## [0.8.0] - 2026-12-05
 
 ### Added

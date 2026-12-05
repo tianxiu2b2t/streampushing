@@ -60,6 +60,7 @@ pub struct AppState {
     buses: HashMap<String, Arc<EventBus>>,
     stations: HashMap<String, Arc<Mutex<Station>>>,
     videos: HashMap<String, Arc<VideoHandle>>,
+    cache_dir: PathBuf,
     variants: Mutex<HashMap<String, Arc<StreamHandle>>>,
 }
 
@@ -70,6 +71,7 @@ impl AppState {
         buses: HashMap<String, Arc<EventBus>>,
         stations: HashMap<String, Arc<Mutex<Station>>>,
         videos: HashMap<String, Arc<VideoHandle>>,
+        cache_dir: PathBuf,
     ) -> Self {
         let base = streams
             .iter()
@@ -83,6 +85,7 @@ impl AppState {
             buses,
             stations,
             videos,
+            cache_dir,
             variants: Mutex::new(HashMap::new()),
         }
     }
@@ -93,6 +96,10 @@ impl AppState {
 
     pub fn def(&self, id: &str) -> Option<&StreamDef> {
         self.defs.iter().find(|def| def.id == id)
+    }
+
+    pub fn cache_dir(&self) -> &PathBuf {
+        &self.cache_dir
     }
 
     pub fn video(&self, id: &str) -> Option<Arc<VideoHandle>> {

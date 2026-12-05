@@ -170,6 +170,10 @@ pub struct LinkConfig {
     pub name: String,
     pub url: String,
     pub proxy: Option<String>,
+    /// "direct"（默认，直接下载 url）或 "node"（先跑脚本拿 URL/文件）。
+    pub resolver: String,
+    pub script: Option<String>,
+    pub args: Vec<String>,
 }
 
 impl Default for LinkConfig {
@@ -179,6 +183,9 @@ impl Default for LinkConfig {
             name: "Link 1".to_owned(),
             url: String::new(),
             proxy: None,
+            resolver: "direct".to_owned(),
+            script: None,
+            args: Vec::new(),
         }
     }
 }

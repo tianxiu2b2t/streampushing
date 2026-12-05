@@ -1,3 +1,4 @@
+mod cache;
 mod hub;
 mod link;
 mod routes;
@@ -96,7 +97,31 @@ async fn main() -> anyhow::Result<()> {
         videos.insert(handle.id.clone(), handle);
     }
 
-    let state = Arc::new(AppState::new(defs, streams, buses, stations, videos));
+    {
+        let cache_dir = data_dir.join("cache");
+        let limit = config.cache.size_mb * 1024 * 1024;
+        tokio::spawn(async move {
+            loop {
+                let dir = cache_dir.clone();
+                let removed = tokio::task::spawn_blocking(move || cache::prune(&dir, limit))
+                    .await
+                    .unwrap_or(0);
+                if removed > 0 {
+                    info!(removed, "cache pruned");
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            }
+        });
+    }
+
+    let state = Arc::new(AppState::new(
+        defs,
+        streams,
+        buses,
+        stations,
+        videos,
+        data_dir.join("cache"),
+    ));
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 
     let listeners = bind_all(addr).await?;

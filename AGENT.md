@@ -35,7 +35,9 @@ Rust + FFmpeg 的音频 / 视频 / 直播推流服务，内置常驻 Web 面板�
 - [ ] SQLite 持久化（流、曲目、历史）
 - [ ] BASS/VCMP 30 分钟实测
 - [x] Phase 2 直接外链：curl 下载 → data/cache/links/<id> → 当普通流播放；全局/单链代理
-- [ ] Phase 2 剩余：2G LRU 淘汰、Node 解析器回退、163/bilibili 适配
+- [x] Phase 2 缓存 LRU（2G，60s 巡检，10 分钟保护期，淘汰后自动重下）
+- [x] Phase 2 Node 解析器（OUTPUT 写文件或输出 URL）
+- [ ] 163/bilibili 具体适配脚本、外链直播转发
 - [x] Phase 3 视频 HLS（[[videos]]，ffmpeg sidecar，2s 分段）
 - [x] Phase 3 RTMP 接入（[[ingests]]，ffmpeg -listen 1 → HLS）
 - [ ] 视频每连接参数、mixed 合成、低延迟 HLS、静音保活已完成但需长测
