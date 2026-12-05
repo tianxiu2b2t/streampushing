@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// 配置文件里的流定义。
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Deserialize)]
 pub struct StreamDef {
     pub id: String,
     pub name: String,
@@ -275,6 +275,47 @@ impl AppState {
     }
 }
 impl AppState {
+    pub fn add_stream(&self, def: StreamDef) -> anyhow::Result<()> {
+        if self.def(&def.id).is_some() {
+            anyhow::bail!("stream '{}' already exists", def.id);
+        }
+        if !def.dir.exists() {
+            anyhow::bail!("directory '{}' does not exist", def.dir.display());
+        }
+
+        let bus = Arc::new(EventBus::new());
+        let station = Arc::new(Mutex::new(Station::new(def.dir.clone(), def.order)));
+        let handle = Arc::new(StreamHandle::with_bus(&def.id, &def.name, bus.clone()));
+        worker::spawn(
+            Arc::clone(&handle),
+            Arc::clone(&station),
+            AudioProfile::default(),
+            false,
+        );
+
+        let mut dynamic = self.dynamic.lock().unwrap();
+        dynamic.buses.insert(def.id.clone(), bus);
+        dynamic.stations.insert(def.id.clone(), station);
+        dynamic.streams.insert(def.id.clone(), handle);
+        dynamic.defs.insert(def.id.clone(), def);
+        Ok(())
+    }
+
+    pub fn remove_stream(&self, id: &str) -> anyhow::Result<()> {
+        let mut dynamic = self.dynamic.lock().unwrap();
+        let handle = dynamic.streams.remove(id);
+        dynamic.defs.remove(id);
+        dynamic.buses.remove(id);
+        dynamic.stations.remove(id);
+        let Some(handle) = handle else {
+            anyhow::bail!("stream '{id}' is configured in config.toml");
+        };
+        handle
+            .shutdown
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
+    }
+
     /// 运行期新增外链：写入数据库并立即起流。
     pub fn add_link(&self, link: &sp_core::LinkConfig) -> anyhow::Result<()> {
         let dir = self.cache_dir.join("links").join(&link.id);

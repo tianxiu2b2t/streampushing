@@ -73,7 +73,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .route("/api/version", get(api_version))
-        .route("/api/streams", get(list_streams))
+        .route(
+            "/api/streams",
+            get(list_streams).post(add_stream).delete(remove_stream),
+        )
         .route("/api/videos", get(list_videos).post(add_video))
         .route("/api/videos/{id}", axum::routing::delete(remove_video))
         .route("/api/ingests", axum::routing::post(add_ingest))
@@ -308,6 +311,30 @@ async fn serve_hls(dir: PathBuf, rest: String) -> Response {
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
 
     (headers, data).into_response()
+}
+
+async fn add_stream(
+    State(state): State<Arc<AppState>>,
+    Json(def): Json<crate::state::StreamDef>,
+) -> Response {
+    match state.add_stream(def) {
+        Ok(()) => Json(json!({ "ok": true, "applied": true })).into_response(),
+        Err(err) => bad_request(&err.to_string()),
+    }
+}
+
+async fn remove_stream(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<serde_json::Value>,
+) -> Response {
+    let id = body
+        .get("id")
+        .and_then(|value| value.as_str())
+        .unwrap_or("");
+    match state.remove_stream(id) {
+        Ok(()) => Json(json!({ "ok": true, "applied": true })).into_response(),
+        Err(err) => bad_request(&err.to_string()),
+    }
 }
 
 async fn list_streams(State(state): State<Arc<AppState>>) -> Json<Value> {

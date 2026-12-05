@@ -96,6 +96,11 @@
       <button id="next">切歌</button>
     </div>
     <div id="status"></div>
+    <div class="row">
+      <div><label for="stream-id">新流 ID</label><input id="stream-id" placeholder="radio2"></div>
+      <div><label for="stream-dir">媒体目录</label><input id="stream-dir" placeholder="./media/radio2"></div>
+    </div>
+    <div class="actions"><button id="stream-add" class="primary">添加流</button></div>
     <div id="streams-table" class="streams"></div>
 
     <div class="url">
@@ -254,7 +259,18 @@
         next.textContent = '切歌';
         next.addEventListener('click', () => control('next', stream.id));
 
-        row.append(name, cur, listeners, play, pause, resume, next);
+        const remove = document.createElement('button');
+        remove.textContent = '删除';
+        remove.addEventListener('click', async () => {
+          await apiWrite('/api/streams', {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: stream.id })
+          });
+          loadStreams();
+        });
+
+        row.append(name, cur, listeners, play, pause, resume, next, remove);
         box.appendChild(row);
       }
     }
@@ -464,6 +480,22 @@
       } else {
         videoStatus.textContent = '失败: ' + (await response.text());
       }
+    });
+
+    document.getElementById('stream-add').addEventListener('click', async () => {
+      const id = document.getElementById('stream-id').value.trim();
+      const dir = document.getElementById('stream-dir').value.trim();
+      const status = document.getElementById('status');
+      if (!id || !dir) { status.textContent = '请填流 ID 和目录'; return; }
+
+      const response = await apiWrite('/api/streams', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, name: id, dir, order: 'seq' })
+      });
+
+      status.textContent = response.ok ? ('已添加流: ' + id) : ('失败: ' + (await response.text()));
+      if (response.ok) loadStreams();
     });
 
     loadLinks().catch((error) => { console.error(error); });
