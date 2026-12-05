@@ -121,6 +121,18 @@ impl Station {
         }
     }
 
+    /// 当前曲目 + 已播秒数 + 曲目总秒数。
+    pub fn progress(&self) -> Option<(String, f64, f64)> {
+        let (track, offset) = self.current()?;
+        let duration = self
+            .playlist
+            .iter()
+            .find(|(item, _)| item.path == track.path)
+            .map(|(_, duration)| *duration as f64 / 1000.0)
+            .unwrap_or(0.0);
+        Some((track.title, offset, duration))
+    }
+
     pub fn titles(&self) -> Vec<String> {
         self.playlist
             .iter()

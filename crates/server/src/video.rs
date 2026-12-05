@@ -11,6 +11,7 @@ pub struct VideoHandle {
     pub id: String,
     pub name: String,
     pub dir: PathBuf,
+    pub kind: &'static str,
     stop: Arc<AtomicBool>,
 }
 
@@ -39,7 +40,8 @@ pub fn spawn(config: &VideoConfig, data_dir: &Path) -> Arc<VideoHandle> {
 pub fn spawn_ingest(config: &IngestConfig, data_dir: &Path) -> Arc<VideoHandle> {
     let dir = data_dir.join("hls").join(&config.id);
     let stop = Arc::new(AtomicBool::new(false));
-    let handle = prepare(&config.id, &config.name, dir, Arc::clone(&stop));
+    let mut handle = prepare(&config.id, &config.name, dir, Arc::clone(&stop));
+    handle.kind = "rtmp";
     let cfg = config.clone();
     let target = handle.dir.clone();
     start_encoder(format!("ingest-{}", handle.id), stop, move || {
@@ -58,6 +60,7 @@ fn prepare(id: &str, name: &str, dir: PathBuf, stop: Arc<AtomicBool>) -> VideoHa
         id: id.to_owned(),
         name: name.to_owned(),
         dir,
+        kind: "file",
         stop,
     }
 }

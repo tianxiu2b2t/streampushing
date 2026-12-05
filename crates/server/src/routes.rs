@@ -81,10 +81,12 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/videos/{id}", axum::routing::delete(remove_video))
         .route("/api/ingests", axum::routing::post(add_ingest))
         .route("/api/status", get(api_status))
+        .route("/api/files", get(list_files))
         .route("/api/links", get(list_links).post(upsert_link))
         .route("/api/links/{id}", axum::routing::delete(delete_link))
         .route("/media/{id}/audio", get(audio))
         .route("/media/{id}/events", get(events))
+        .route("/media/{id}/video", get(video_entry))
         .route("/media/{id}/video/{*path}", get(video_asset))
         .route("/media/{id}/mixed/{*path}", get(mixed_asset))
         .route("/media/{id}/mixed", get(mixed_entry))
@@ -219,6 +221,64 @@ async fn remove_video(State(state): State<Arc<AppState>>, Path(id): Path<String>
     }
 }
 
+async fn list_files(State(state): State<Arc<AppState>>) -> Json<Value> {
+    let mut entries = Vec::new();
+
+    for dir in state.stream_dirs() {
+        walk(&dir, &mut entries, 0);
+    }
+
+    entries.sort_by(|a, b| b.1.cmp(&a.1));
+    entries.truncate(500);
+
+    let files: Vec<Value> = entries
+        .into_iter()
+        .map(|(path, size, modified)| {
+            json!({
+                "path": path.display().to_string(),
+                "name": path.file_name().and_then(|name| name.to_str()).unwrap_or("?"),
+                "size": size,
+                "modified": modified,
+            })
+        })
+        .collect();
+
+    Json(json!({ "files": files }))
+}
+
+fn walk(dir: &std::path::Path, out: &mut Vec<(std::path::PathBuf, u64, u64)>, depth: usize) {
+    if depth > 4 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        let Ok(meta) = entry.metadata() else { continue };
+        let path = entry.path();
+        if meta.is_dir() {
+            walk(&path, out, depth + 1);
+        } else {
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_secs())
+                .unwrap_or(0);
+            out.push((path, meta.len(), modified));
+        }
+    }
+}
+
+async fn video_entry(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    if state.video(&id).is_some() {
+        return axum::response::Redirect::temporary(&format!("/media/{id}/video/index.m3u8"))
+            .into_response();
+    }
+    not_found().await.into_response()
+}
+
 async fn api_status(State(state): State<Arc<AppState>>) -> Json<Value> {
     let dir = state.cache_dir().clone();
     let cache_bytes = tokio::task::spawn_blocking(move || crate::cache::usage(&dir))
@@ -242,6 +302,7 @@ async fn list_videos(State(state): State<Arc<AppState>>) -> Json<Value> {
                 "name": handle.name,
                 "video": format!("/media/{}/video/index.m3u8", handle.id),
                 "mixed": format!("/media/{}/video/index.m3u8", handle.id),
+                "kind": handle.kind,
             })
         })
         .collect();
@@ -346,7 +407,14 @@ async fn list_streams(State(state): State<Arc<AppState>>) -> Json<Value> {
                 "id": handle.id,
                 "name": handle.name,
                 "tracks": state.titles(&handle.id),
-                "current": state.bus(&handle.id).and_then(|bus| bus.current()),
+                "current": state
+                    .station(&handle.id)
+                    .and_then(|station| station.lock().unwrap().progress())
+                    .map(|(title, position, duration)| json!({
+                        "title": title,
+                        "position_ms": (position * 1000.0) as u64,
+                        "duration_ms": (duration * 1000.0) as u64,
+                    })),
                 "listeners": state.listeners(&handle.id),
             })
         })

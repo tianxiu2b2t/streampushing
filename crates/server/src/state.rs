@@ -163,6 +163,16 @@ impl AppState {
         self.videos.lock().unwrap().get(id).cloned()
     }
 
+    pub fn stream_dirs(&self) -> Vec<PathBuf> {
+        let mut dirs: Vec<PathBuf> = self.defs.iter().map(|def| def.dir.clone()).collect();
+        {
+            let dynamic = self.dynamic.lock().unwrap();
+            dirs.extend(dynamic.defs.values().map(|def| def.dir.clone()));
+        }
+        dirs.push(self.cache_dir.join("links"));
+        dirs
+    }
+
     pub fn videos(&self) -> Vec<Arc<VideoHandle>> {
         self.videos.lock().unwrap().values().cloned().collect()
     }
