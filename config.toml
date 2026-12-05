@@ -1,5 +1,7 @@
 # streampushing 运行配置（示例可直接用）
 [server]
+# 0.0.0.0 = 所有 IPv4 网卡；同时会监听 IPv6 ([::])。
+# 启动日志里的 "open from LAN url=..." 就是局域网访问地址。
 bind = "0.0.0.0:8222"
 
 [log]

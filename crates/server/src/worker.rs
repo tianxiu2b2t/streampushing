@@ -29,6 +29,10 @@ fn run(
     start: Option<f64>,
     loop_one: bool,
 ) {
+    if let Err(err) = std::fs::create_dir_all(&dir) {
+        error!(stream = %handle.id, dir = %dir.display(), %err, "create media dir failed");
+    }
+
     let mut tracks = match scan(&dir) {
         Ok(tracks) => tracks,
         Err(err) => {

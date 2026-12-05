@@ -3,12 +3,14 @@ mod routes;
 mod state;
 mod worker;
 
-use std::{net::SocketAddr, sync::Arc};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::Arc;
 
 use sp_core::Config;
 use sp_media::AudioProfile;
+use tokio::net::TcpListener;
 use tower_http::trace::TraceLayer;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 
 use crate::state::{AppState, StreamDef, StreamHandle};
@@ -54,15 +56,103 @@ async fn main() -> anyhow::Result<()> {
     let state = Arc::new(AppState::new(defs, streams));
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    info!(%addr, "server listening on all interfaces");
+    let listeners = bind_all(addr).await?;
+    let bound: Vec<SocketAddr> = listeners
+        .iter()
+        .filter_map(|listener| listener.local_addr().ok())
+        .collect();
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        let _ = shutdown_tx.send(true);
+    });
+
+    let mut tasks = Vec::new();
+    for listener in listeners {
+        let app = app.clone();
+        let mut shutdown = shutdown_rx.clone();
+        tasks.push(tokio::spawn(async move {
+            let result = axum::serve(listener, app)
+                .with_graceful_shutdown(async move {
+                    while shutdown.changed().await.is_ok() {
+                        if *shutdown.borrow() {
+                            break;
+                        }
+                    }
+                })
+                .await;
+
+            if let Err(err) = result {
+                error!(%err, "server task failed");
+            }
+        }));
+    }
+
+    for addr in &bound {
+        info!(%addr, "listening");
+    }
+    if let Some(ip) = lan_ipv4() {
+        info!(url = %format!("http://{ip}:{}/", addr.port()), "open from LAN");
+    }
+
+    let mut shutdown = shutdown_rx;
+    while shutdown.changed().await.is_ok() {
+        if *shutdown.borrow() {
+            break;
+        }
+    }
+
+    for task in tasks {
+        let _ = task.await;
+    }
 
     info!("server stopped");
     Ok(())
+}
+
+/// 未指定地址时同时监听 IPv4 与 IPv6（v6only），避免 hostname 解析到 IPv6 时连不上。
+async fn bind_all(addr: SocketAddr) -> anyhow::Result<Vec<TcpListener>> {
+    if !addr.ip().is_unspecified() {
+        return Ok(vec![TcpListener::bind(addr).await?]);
+    }
+
+    let port = addr.port();
+    let mut listeners = Vec::new();
+
+    listeners
+        .push(TcpListener::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port)).await?);
+
+    match bind_v6(port) {
+        Ok(listener) => listeners.push(listener),
+        Err(err) => warn!(%err, port, "ipv6 listener unavailable"),
+    }
+
+    Ok(listeners)
+}
+
+fn bind_v6(port: u16) -> std::io::Result<TcpListener> {
+    use socket2::{Domain, Protocol, Socket, Type};
+
+    let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
+    socket.set_only_v6(true)?;
+    socket.set_reuse_address(true)?;
+    socket.bind(&SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), port).into())?;
+    socket.listen(1024)?;
+    socket.set_nonblocking(true)?;
+
+    TcpListener::from_std(socket.into())
+}
+
+/// 通过路由表探测本机局域网 IPv4（UDP connect 不会真的发包）。
+fn lan_ipv4() -> Option<Ipv4Addr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:80").ok()?;
+
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) => Some(ip),
+        IpAddr::V6(_) => None,
+    }
 }
 
 fn init_tracing(config: &Config) {

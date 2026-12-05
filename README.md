@@ -28,4 +28,14 @@ export CARGO_HOME=$PWD/.work/cargo-home   # 沙箱内 /root/.cargo 只读时
 cargo run -p streampushing -- config.toml
 ```
 
-打开 <http://localhost:8222/>，服务默认监听 `0.0.0.0:8222`（局域网可直接访问）。
+打开 <http://localhost:8222/>，服务默认监听 `0.0.0.0:8222` 且同时监听 IPv6，局域网可直接访问。
+
+启动日志会打印实际地址，例如：
+
+```
+INFO listening addr=0.0.0.0:8222
+INFO listening addr=[::]:8222
+INFO open from LAN url=http://192.168.2.9:8222/
+```
+
+> 从其他设备访问时用日志里的 `url`；不要用 `0.0.0.0` 当目标地址（那是监听地址，不是可路由地址）。

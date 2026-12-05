@@ -670,6 +670,7 @@ dependencies = [
  "axum",
  "serde",
  "serde_json",
+ "socket2",
  "sp-core",
  "sp-media",
  "tokio",

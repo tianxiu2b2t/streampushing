@@ -2,6 +2,14 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.3.1] - 2026-12-05
+
+### Fixed
+
+- 同时监听 IPv4 `0.0.0.0` 与 IPv6 `[::]`：hostname 解析到 IPv6 时也能访问。
+- 启动日志打印局域网访问地址（`open from LAN url=...`）。
+- 流目录不存在时自动创建，不再只报 `scan media dir failed`。
+
 ## [0.3.0] - 2026-12-05
 
 ### Added
