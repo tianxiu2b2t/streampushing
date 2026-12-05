@@ -17,10 +17,6 @@ impl VideoHandle {
     pub fn video_dir(&self) -> PathBuf {
         self.dir.join("video")
     }
-
-    pub fn mixed_dir(&self) -> PathBuf {
-        self.dir.join("mixed")
-    }
 }
 
 /// 同时产出两路 HLS：video（无音频）与 mixed（视频+音频）。
@@ -31,12 +27,6 @@ pub fn spawn(config: &VideoConfig, data_dir: &Path) -> Arc<VideoHandle> {
     let cfg = config.clone();
     let target = handle.dir.clone();
     start_encoder(format!("video-{}", handle.id), move || {
-        build_file_args(&cfg, &target, false)
-    });
-
-    let cfg = config.clone();
-    let target = handle.dir.clone();
-    start_encoder(format!("mixed-{}", handle.id), move || {
         build_file_args(&cfg, &target, true)
     });
 
@@ -50,12 +40,6 @@ pub fn spawn_ingest(config: &IngestConfig, data_dir: &Path) -> Arc<VideoHandle> 
     let cfg = config.clone();
     let target = handle.dir.clone();
     start_encoder(format!("ingest-video-{}", handle.id), move || {
-        build_ingest_args(&cfg, &target, false)
-    });
-
-    let cfg = config.clone();
-    let target = handle.dir.clone();
-    start_encoder(format!("ingest-mixed-{}", handle.id), move || {
         build_ingest_args(&cfg, &target, true)
     });
 
@@ -63,7 +47,7 @@ pub fn spawn_ingest(config: &IngestConfig, data_dir: &Path) -> Arc<VideoHandle> 
 }
 
 fn prepare(id: &str, name: &str, dir: PathBuf) -> VideoHandle {
-    for sub in ["video", "mixed"] {
+    for sub in ["video"] {
         let target = dir.join(sub);
         if let Err(err) = std::fs::create_dir_all(&target) {
             error!(video = %id, %err, "create hls dir failed");
@@ -130,7 +114,7 @@ fn build_file_args(config: &VideoConfig, base: &Path, with_audio: bool) -> Vec<S
         config.fps,
         config.bitrate_kbps,
         &config.preset,
-        &base.join(if with_audio { "mixed" } else { "video" }),
+        &base.join("video"),
         with_audio,
     ));
 
@@ -161,7 +145,7 @@ fn build_ingest_args(config: &IngestConfig, base: &Path, with_audio: bool) -> Ve
         config.fps,
         config.bitrate_kbps,
         &config.preset,
-        &base.join(if with_audio { "mixed" } else { "video" }),
+        &base.join("video"),
         with_audio,
     ));
 

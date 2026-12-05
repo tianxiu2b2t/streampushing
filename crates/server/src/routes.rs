@@ -98,7 +98,7 @@ async fn list_videos(State(state): State<Arc<AppState>>) -> Json<Value> {
                 "id": handle.id,
                 "name": handle.name,
                 "video": format!("/media/{}/video/index.m3u8", handle.id),
-                "mixed": format!("/media/{}/mixed/index.m3u8", handle.id),
+                "mixed": format!("/media/{}/video/index.m3u8", handle.id),
             })
         })
         .collect();
@@ -125,13 +125,13 @@ async fn mixed_asset(
         return not_found().await.into_response();
     };
 
-    serve_hls(handle.mixed_dir(), rest).await
+    serve_hls(handle.video_dir(), rest).await
 }
 
 /// 没有视频时 mixed 回落成音频流。
 async fn mixed_entry(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
     if state.video(&id).is_some() {
-        return axum::response::Redirect::temporary(&format!("/media/{id}/mixed/index.m3u8"))
+        return axum::response::Redirect::temporary(&format!("/media/{id}/video/index.m3u8"))
             .into_response();
     }
 

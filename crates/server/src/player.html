@@ -233,10 +233,10 @@
         hls.on(window.Hls.Events.ERROR, (_event, info) => {
           videoStatus.textContent = 'HLS 错误: ' + info.type;
         });
-        hls.loadSource(item.mixed);
+        hls.loadSource(item.video);
         hls.attachMedia(video);
       } else {
-        video.src = item.mixed;
+        video.src = item.video;
         videoStatus.textContent = item.name + '（使用原生 HLS）';
       }
     }

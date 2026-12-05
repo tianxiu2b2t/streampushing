@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.11.0] - 2026-12-05
+
+### Changed
+
+- 合并 video/mixed：只编码一路，/media/{id}/video 即视频+音频；/media/{id}/mixed 作为兼容别名重定向到 video。
+- 去掉纯视频那一路，1080p 编码压力减半；没有视频时 mixed 仍回落音频。
+
 ## [0.10.0] - 2026-12-05
 
 ### Changed
