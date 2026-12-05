@@ -1,7 +1,11 @@
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 use sp_core::PlayOrder;
-use sp_media::{AudioProfile, Transcoder, scan, shuffle};
+use sp_media::{AudioProfile, Track, Transcoder, scan, shuffle};
 use tracing::{error, info, warn};
 
 use crate::{hub::TrackEvent, state::StreamHandle};
@@ -21,6 +25,32 @@ pub fn spawn(
         .expect("failed to spawn stream worker");
 }
 
+/// 目录热更新：与旧 streamradio 的 check_files_and_reload 对齐，
+/// 新增/删除文件后无需重启（播放中每 2 秒检查一次）。
+fn refresh_library(library: &Mutex<Vec<Track>>, handle: &StreamHandle, dir: &Path) {
+    let Ok(fresh) = scan(dir) else {
+        return;
+    };
+
+    let changed = {
+        let current = library.lock().unwrap();
+        current.len() != fresh.len()
+            || current
+                .iter()
+                .zip(fresh.iter())
+                .any(|(old, new)| old.path != new.path)
+    };
+
+    if !changed {
+        return;
+    }
+
+    let titles = fresh.iter().map(|track| track.title.clone()).collect();
+    *library.lock().unwrap() = fresh;
+    handle.set_tracks(titles);
+    info!(stream = %handle.id, dir = %dir.display(), "media library updated");
+}
+
 fn run(
     handle: Arc<StreamHandle>,
     dir: PathBuf,
@@ -33,26 +63,22 @@ fn run(
         error!(stream = %handle.id, dir = %dir.display(), %err, "create media dir failed");
     }
 
-    let mut tracks = match scan(&dir) {
+    let mut initial = match scan(&dir) {
         Ok(tracks) => tracks,
         Err(err) => {
             error!(stream = %handle.id, dir = %dir.display(), %err, "scan media dir failed");
-            return;
+            Vec::new()
         }
     };
 
-    if tracks.is_empty() {
-        warn!(stream = %handle.id, dir = %dir.display(), "no media files found");
-        return;
-    }
-
     if matches!(order, PlayOrder::Random) {
-        shuffle(&mut tracks);
+        shuffle(&mut initial);
     }
 
-    handle.set_tracks(tracks.iter().map(|track| track.title.clone()).collect());
-    info!(stream = %handle.id, tracks = tracks.len(), "stream ready");
+    handle.set_tracks(initial.iter().map(|track| track.title.clone()).collect());
+    info!(stream = %handle.id, tracks = initial.len(), "stream ready");
 
+    let library = Arc::new(Mutex::new(initial));
     let sample_rate = profile.sample_rate;
 
     let mut transcoder = match Transcoder::new(profile) {
@@ -65,14 +91,29 @@ fn run(
 
     let mut index = 0usize;
     let mut pending_offset = start;
+    let mut last_scan = Instant::now();
 
     loop {
+        if last_scan.elapsed() >= Duration::from_secs(2) {
+            refresh_library(&library, &handle, &dir);
+            last_scan = Instant::now();
+        }
+
         if !handle.hub.has_subscribers() {
             std::thread::sleep(Duration::from_millis(200));
             continue;
         }
 
-        let track = &tracks[index];
+        let tracks = library.lock().unwrap().clone();
+        if tracks.is_empty() {
+            std::thread::sleep(Duration::from_secs(1));
+            continue;
+        }
+        if index >= tracks.len() {
+            index = 0;
+        }
+
+        let track = tracks[index].clone();
         let duration_ms = sp_media::duration_ms(&track.path);
 
         handle.hub.set_track(TrackEvent {
@@ -85,10 +126,24 @@ fn run(
         info!(stream = %handle.id, track = %track.title, "playing");
 
         let offset = pending_offset.take();
-        let result = transcoder.transcode(track, offset, |bytes| {
+        let library_for_scan = Arc::clone(&library);
+        let handle_for_scan = Arc::clone(&handle);
+        let dir_for_scan = dir.clone();
+        let mut scan_clock = Instant::now();
+
+        let result = transcoder.transcode(&track, offset, |bytes| {
             handle.hub.publish(bytes);
+
+            if scan_clock.elapsed() >= Duration::from_secs(2) {
+                scan_clock = Instant::now();
+                refresh_library(&library_for_scan, &handle_for_scan, &dir_for_scan);
+            }
+
             handle.hub.has_subscribers()
         });
+
+        let tracks = library.lock().unwrap().clone();
+        let position = tracks.iter().position(|item| item.path == track.path);
 
         match result {
             Ok(samples) => {
@@ -97,17 +152,18 @@ fn run(
                 if loop_one {
                     pending_offset = Some(0.0);
                 } else if duration_ms == 0 || played + 0.5 >= duration_ms as f64 / 1000.0 {
-                    // 正常播完：下一首
-                    index = (index + 1) % tracks.len();
+                    index = position.map_or(0, |item| (item + 1) % tracks.len());
                     pending_offset = None;
                 } else {
-                    // 听众断开导致中途停下：下次从同一位置继续，不跳歌
                     pending_offset = Some(played);
+                    if let Some(item) = position {
+                        index = item;
+                    }
                 }
             }
             Err(err) => {
                 warn!(stream = %handle.id, track = %track.title, %err, "playback failed");
-                index = (index + 1) % tracks.len();
+                index = position.map_or(0, |item| (item + 1) % tracks.len());
                 pending_offset = None;
             }
         }

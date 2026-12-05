@@ -132,7 +132,7 @@ fn parse_audio_params(query: &HashMap<String, String>) -> Result<AudioParams, St
                     return Err("audio endpoint only supports fmt=mp3".to_owned());
                 }
             }
-            "token" => {}
+            "token" | "_" => {}
             other => return Err(format!("unknown parameter '{other}'")),
         }
     }

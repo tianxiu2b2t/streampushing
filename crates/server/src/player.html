@@ -37,7 +37,7 @@
   <main>
     <header>
       <h1>streampushing</h1>
-      <span class="hint" id="now">—</span>
+      <span class="hint"><span id="buffer">—</span> · <span id="now">—</span></span>
     </header>
     <div class="row">
       <div>
@@ -73,6 +73,7 @@
     <div class="actions">
       <button id="play" class="primary">播放</button>
       <button id="stop">停止</button>
+      <button id="sync">同步到直播</button>
     </div>
     <div id="status"></div>
 
@@ -171,6 +172,38 @@
 
     player.addEventListener('playing', () => { status.textContent = '播放中'; });
     player.addEventListener('error', () => { status.textContent = '连接失败，检查流是否在播放'; });
+
+    // 面板的延迟主要来自浏览器缓冲；显示出来方便判断"不同步"。
+    function updateBuffer() {
+      const buffer = document.getElementById('buffer');
+      if (!player.buffered.length) {
+        buffer.textContent = '缓冲 —';
+        return;
+      }
+      const end = player.buffered.end(player.buffered.length - 1);
+      const ahead = Math.max(0, end - player.currentTime);
+      buffer.textContent = '缓冲 ' + ahead.toFixed(1) + 's';
+    }
+    player.addEventListener('timeupdate', updateBuffer);
+    player.addEventListener('progress', updateBuffer);
+
+    // 丢弃本地缓冲、重新连到直播头，和最晚打开的设备对齐。
+    document.getElementById('sync').addEventListener('click', () => {
+      if (!player.src) {
+        status.textContent = '先点播放';
+        return;
+      }
+
+      const url = new URL(player.src);
+      url.searchParams.set('_', String(Date.now()));
+      const wasPlaying = !player.paused;
+      player.src = url.toString();
+      player.load();
+      if (wasPlaying) {
+        player.play().catch((error) => { status.textContent = '同步失败: ' + error.message; });
+      }
+      status.textContent = '已重新连接直播头';
+    });
 
     loadStreams().catch((error) => { status.textContent = '加载失败: ' + error; });
   </script>
