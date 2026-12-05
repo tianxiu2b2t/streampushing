@@ -64,7 +64,6 @@ impl StreamHandle {
 pub struct AppState {
     pub defs: Vec<StreamDef>,
     pub streams: Vec<Arc<StreamHandle>>,
-    base: HashMap<String, Arc<StreamHandle>>,
     buses: HashMap<String, Arc<EventBus>>,
     variants: Mutex<HashMap<String, Arc<StreamHandle>>>,
 }
@@ -75,22 +74,12 @@ impl AppState {
         streams: Vec<Arc<StreamHandle>>,
         buses: HashMap<String, Arc<EventBus>>,
     ) -> Self {
-        let base = streams
-            .iter()
-            .map(|handle| (handle.id.clone(), handle.clone()))
-            .collect();
-
         Self {
             defs,
             streams,
-            base,
             buses,
             variants: Mutex::new(HashMap::new()),
         }
-    }
-
-    pub fn base(&self, id: &str) -> Option<Arc<StreamHandle>> {
-        self.base.get(id).cloned()
     }
 
     pub fn bus(&self, id: &str) -> Option<Arc<EventBus>> {
