@@ -78,7 +78,7 @@ impl Transcoder {
         track: &Track,
         start_seconds: Option<f64>,
         mut on_packet: impl FnMut(&[u8]) -> bool,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<u64> {
         let mut input = format::input(&track.path)
             .with_context(|| format!("open input {}", track.path.display()))?;
 
@@ -124,7 +124,7 @@ impl Transcoder {
                 emitted += samples;
                 pace(start, emitted, self.profile.sample_rate);
                 if !keep_going {
-                    return Ok(());
+                    return Ok(emitted);
                 }
             }
         }
@@ -135,14 +135,14 @@ impl Transcoder {
             emitted += samples;
             pace(start, emitted, self.profile.sample_rate);
             if !keep_going {
-                return Ok(());
+                return Ok(emitted);
             }
         }
 
         // 起点超过文件尾部：没有任何采样，直接结束，避免送去短帧触发编码器错误。
         if emitted == 0 {
             std::thread::sleep(Duration::from_millis(200));
-            return Ok(());
+            return Ok(0);
         }
 
         {
@@ -173,11 +173,11 @@ impl Transcoder {
             }
 
             if !self.encode_filtered(&mut filtered, &mut on_packet)? {
-                return Ok(());
+                return Ok(emitted);
             }
         }
 
-        Ok(())
+        Ok(emitted)
     }
 
     fn build_graph(&self, decoder: &codec::decoder::Audio) -> anyhow::Result<filter::Graph> {

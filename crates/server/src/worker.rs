@@ -53,6 +53,8 @@ fn run(
     handle.set_tracks(tracks.iter().map(|track| track.title.clone()).collect());
     info!(stream = %handle.id, tracks = tracks.len(), "stream ready");
 
+    let sample_rate = profile.sample_rate;
+
     let mut transcoder = match Transcoder::new(profile) {
         Ok(transcoder) => transcoder,
         Err(err) => {
@@ -71,25 +73,43 @@ fn run(
         }
 
         let track = &tracks[index];
-        if !loop_one {
-            index = (index + 1) % tracks.len();
-        }
+        let duration_ms = sp_media::duration_ms(&track.path);
 
         handle.hub.set_track(TrackEvent {
             stream: handle.stream.clone(),
             title: track.title.clone(),
             path: track.path.display().to_string(),
-            duration_ms: sp_media::duration_ms(&track.path),
+            duration_ms,
         });
 
         info!(stream = %handle.id, track = %track.title, "playing");
 
         let offset = pending_offset.take();
-        if let Err(err) = transcoder.transcode(track, offset, |bytes| {
+        let result = transcoder.transcode(track, offset, |bytes| {
             handle.hub.publish(bytes);
             handle.hub.has_subscribers()
-        }) {
-            warn!(stream = %handle.id, track = %track.title, %err, "playback failed");
+        });
+
+        match result {
+            Ok(samples) => {
+                let played = offset.unwrap_or(0.0) + samples as f64 / f64::from(sample_rate);
+
+                if loop_one {
+                    pending_offset = Some(0.0);
+                } else if duration_ms == 0 || played + 0.5 >= duration_ms as f64 / 1000.0 {
+                    // 正常播完：下一首
+                    index = (index + 1) % tracks.len();
+                    pending_offset = None;
+                } else {
+                    // 听众断开导致中途停下：下次从同一位置继续，不跳歌
+                    pending_offset = Some(played);
+                }
+            }
+            Err(err) => {
+                warn!(stream = %handle.id, track = %track.title, %err, "playback failed");
+                index = (index + 1) % tracks.len();
+                pending_offset = None;
+            }
         }
     }
 }

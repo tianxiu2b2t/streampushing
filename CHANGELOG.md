@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.3.3] - 2026-12-05
+
+### Fixed
+
+- 听众全部断开时不再跳到下一首：从原位置继续（暂停/继续式），避免“重新开始”。
+- 每听众队列 256 → 4096 包（128k 下约 100 秒），标签页后台/短时卡顿不再直接把连接掐掉。
+- 丢弃慢客户端时打日志（`dropped slow listeners`）。
+
+### Added
+
+- `/api/streams` 增加 `listeners` 字段。
+
 ## [0.3.2] - 2026-12-05
 
 ### Fixed

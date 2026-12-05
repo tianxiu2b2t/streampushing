@@ -27,7 +27,7 @@ Rust + FFmpeg 的音频 / 视频 / 直播推流服务，内置常驻 Web 面板�
 - [x] 目录扫描 → libav 解码 → `aresample/aformat` → libmp3lame → 广播
 - [x] `/media/{id}/audio`：`q/abr/t/loop/fmt` 每连接变体（最多 4 个，超出 429；非法 400）
 - [x] `/media/{id}/events`（每路流共享 EventBus，跨质量变体）、`/api/streams`、常驻面板 `/`
-- [x] 无听众暂停；慢客户端断开；切歌复用编码器；seek 越界安全结束
+- [x] 无听众暂停并**从原位置续播**（不跳歌）；每听众 ~100s 缓冲；慢客户端断开并打日志；seek 越界安全结束
 - [x] 默认监听 `0.0.0.0:8222`
 - [ ] ID3/ICY 曲目元数据（SSE 已有，播放器/VCMP 里还没有）
 - [ ] SQLite 持久化（流、曲目、历史）

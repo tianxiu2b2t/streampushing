@@ -79,6 +79,7 @@ async fn list_streams(State(state): State<Arc<AppState>>) -> Json<Value> {
                 "name": handle.name,
                 "tracks": handle.track_list(),
                 "current": state.bus(&handle.id).and_then(|bus| bus.current()),
+                "listeners": handle.hub.listeners(),
             })
         })
         .collect();
