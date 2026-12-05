@@ -64,7 +64,12 @@ async fn main() -> anyhow::Result<()> {
             error!(link = %link.id, %err, "create link cache dir failed");
         }
 
-        link::spawn(&link, &dir, config.proxy.as_deref());
+        link::spawn(
+            &link,
+            &dir,
+            config.proxy.as_deref(),
+            Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        );
         defs.push(StreamDef {
             id: link.id.clone(),
             name: link.name.clone(),

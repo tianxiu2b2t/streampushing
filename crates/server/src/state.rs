@@ -59,10 +59,18 @@ impl StreamHandle {
     }
 }
 
+#[derive(Default)]
+struct Dynamic {
+    defs: HashMap<String, StreamDef>,
+    buses: HashMap<String, Arc<EventBus>>,
+    stations: HashMap<String, Arc<Mutex<Station>>>,
+    streams: HashMap<String, Arc<StreamHandle>>,
+    stops: HashMap<String, Arc<std::sync::atomic::AtomicBool>>,
+}
+
 pub struct AppState {
     pub defs: Vec<StreamDef>,
     pub streams: Vec<Arc<StreamHandle>>,
-    base: HashMap<String, Arc<StreamHandle>>,
     buses: HashMap<String, Arc<EventBus>>,
     stations: HashMap<String, Arc<Mutex<Station>>>,
     videos: HashMap<String, Arc<VideoHandle>>,
@@ -71,6 +79,7 @@ pub struct AppState {
     auth_enabled: bool,
     auth_token: String,
     variants: Mutex<HashMap<String, Arc<StreamHandle>>>,
+    dynamic: Mutex<Dynamic>,
 }
 
 impl AppState {
@@ -85,15 +94,9 @@ impl AppState {
         store: Arc<crate::store::Store>,
         auth: sp_core::AuthConfig,
     ) -> Self {
-        let base = streams
-            .iter()
-            .map(|handle| (handle.id.clone(), handle.clone()))
-            .collect();
-
         Self {
             defs,
             streams,
-            base,
             buses,
             stations,
             videos,
@@ -102,15 +105,28 @@ impl AppState {
             auth_enabled: auth.enabled,
             auth_token: auth.token,
             variants: Mutex::new(HashMap::new()),
+            dynamic: Mutex::new(Dynamic::default()),
         }
     }
 
     pub fn bus(&self, id: &str) -> Option<Arc<EventBus>> {
+        if let Some(bus) = self.dynamic.lock().unwrap().buses.get(id) {
+            return Some(bus.clone());
+        }
         self.buses.get(id).cloned()
     }
 
-    pub fn def(&self, id: &str) -> Option<&StreamDef> {
-        self.defs.iter().find(|def| def.id == id)
+    pub fn def(&self, id: &str) -> Option<StreamDef> {
+        if let Some(def) = self.dynamic.lock().unwrap().defs.get(id) {
+            return Some(def.clone());
+        }
+        self.defs.iter().find(|def| def.id == id).cloned()
+    }
+
+    pub fn all_streams(&self) -> Vec<Arc<StreamHandle>> {
+        let mut streams = self.streams.clone();
+        streams.extend(self.dynamic.lock().unwrap().streams.values().cloned());
+        streams
     }
 
     pub fn auth_enabled(&self) -> bool {
@@ -122,10 +138,16 @@ impl AppState {
     }
 
     pub fn stream(&self, id: &str) -> Option<Arc<StreamHandle>> {
+        if let Some(handle) = self.dynamic.lock().unwrap().streams.get(id) {
+            return Some(handle.clone());
+        }
         self.streams.iter().find(|handle| handle.id == id).cloned()
     }
 
     pub fn station(&self, id: &str) -> Option<Arc<Mutex<Station>>> {
+        if let Some(station) = self.dynamic.lock().unwrap().stations.get(id) {
+            return Some(station.clone());
+        }
         self.stations.get(id).cloned()
     }
 
@@ -146,16 +168,14 @@ impl AppState {
     }
 
     pub fn titles(&self, id: &str) -> Vec<String> {
-        self.stations
-            .get(id)
+        self.station(id)
             .map(|station| station.lock().unwrap().titles())
             .unwrap_or_default()
     }
 
     pub fn listeners(&self, id: &str) -> usize {
         let mut total = self
-            .base
-            .get(id)
+            .stream(id)
             .map(|handle| handle.hub.listeners())
             .unwrap_or(0);
 
@@ -203,9 +223,7 @@ impl AppState {
             .bus(&def.id)
             .unwrap_or_else(|| Arc::new(EventBus::new()));
         let station = self
-            .stations
-            .get(&def.id)
-            .cloned()
+            .station(&def.id)
             .unwrap_or_else(|| Arc::new(Mutex::new(Station::new(def.dir.clone(), def.order))));
 
         let handle = Arc::new(StreamHandle::with_variant(
@@ -217,5 +235,71 @@ impl AppState {
         worker::spawn(Arc::clone(&handle), station, profile, loop_one);
         variants.insert(key, handle.clone());
         Some(handle)
+    }
+}
+impl AppState {
+    /// 运行期新增外链：写入数据库并立即起流。
+    pub fn add_link(&self, link: &sp_core::LinkConfig) -> anyhow::Result<()> {
+        let dir = self.cache_dir.join("links").join(&link.id);
+        std::fs::create_dir_all(&dir)?;
+
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        crate::link::spawn(link, &dir, link.proxy.as_deref(), Arc::clone(&stop));
+
+        let def = StreamDef {
+            id: link.id.clone(),
+            name: link.name.clone(),
+            dir,
+            order: PlayOrder::Seq,
+        };
+
+        let bus = Arc::new(EventBus::new());
+        let station = Arc::new(Mutex::new(Station::new(def.dir.clone(), def.order)));
+        let handle = Arc::new(StreamHandle::with_bus(&def.id, &def.name, bus.clone()));
+        worker::spawn(
+            Arc::clone(&handle),
+            Arc::clone(&station),
+            AudioProfile::default(),
+            false,
+        );
+
+        {
+            let mut dynamic = self.dynamic.lock().unwrap();
+            dynamic.defs.insert(def.id.clone(), def);
+            dynamic.buses.insert(link.id.clone(), bus);
+            dynamic.stations.insert(link.id.clone(), station);
+            dynamic.streams.insert(link.id.clone(), handle);
+            dynamic.stops.insert(link.id.clone(), stop);
+        }
+
+        self.store.upsert_link(link)?;
+        Ok(())
+    }
+
+    /// 运行期删除外链：停 worker、停下载、删数据库记录。
+    pub fn remove_link(&self, id: &str) -> anyhow::Result<()> {
+        let (handle, stop) = {
+            let mut dynamic = self.dynamic.lock().unwrap();
+            let stop = dynamic.stops.remove(id);
+            let handle = dynamic.streams.remove(id);
+            dynamic.defs.remove(id);
+            dynamic.buses.remove(id);
+            dynamic.stations.remove(id);
+            (handle, stop)
+        };
+
+        let Some(handle) = handle else {
+            anyhow::bail!("stream '{id}' is configured in config.toml, remove it there");
+        };
+
+        handle
+            .shutdown
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(stop) = stop {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+
+        self.store.delete_link(id)?;
+        Ok(())
     }
 }

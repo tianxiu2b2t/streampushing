@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
 
 use sp_core::LinkConfig;
@@ -7,7 +8,12 @@ use tracing::{error, info, warn};
 
 /// 外链下载：先跑可选解析器拿到 URL/文件，再 curl 到 cache/links/{id}/。
 /// 文件被缓存淘汰后会重新下载。
-pub fn spawn(link: &LinkConfig, dir: &Path, global_proxy: Option<&str>) {
+pub fn spawn(
+    link: &LinkConfig,
+    dir: &Path,
+    global_proxy: Option<&str>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+) {
     let link = link.clone();
     let dir = dir.to_path_buf();
     let proxy = link
@@ -17,16 +23,25 @@ pub fn spawn(link: &LinkConfig, dir: &Path, global_proxy: Option<&str>) {
 
     std::thread::Builder::new()
         .name(format!("link-{}", link.id))
-        .spawn(move || watch(link, dir, proxy))
+        .spawn(move || watch(link, dir, proxy, stop))
         .expect("failed to spawn link downloader");
 }
 
-fn watch(link: LinkConfig, dir: PathBuf, proxy: Option<String>) {
+fn watch(
+    link: LinkConfig,
+    dir: PathBuf,
+    proxy: Option<String>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+) {
     let extension = extension_of(&link.url);
     let target = dir.join(format!("source.{extension}"));
     let part = dir.join(format!("source.{extension}.part"));
 
     loop {
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+
         if target.exists() {
             std::thread::sleep(Duration::from_secs(30));
             continue;

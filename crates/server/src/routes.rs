@@ -170,8 +170,8 @@ async fn upsert_link(
         return bad_request("id and (url or script) are required");
     }
 
-    match state.store().upsert_link(&link) {
-        Ok(()) => Json(json!({ "ok": true, "restart_required": true })).into_response(),
+    match state.add_link(&link) {
+        Ok(()) => Json(json!({ "ok": true, "applied": true })).into_response(),
         Err(err) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "error": err.to_string() })),
@@ -181,13 +181,9 @@ async fn upsert_link(
 }
 
 async fn delete_link(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
-    match state.store().delete_link(&id) {
-        Ok(()) => Json(json!({ "ok": true, "restart_required": true })).into_response(),
-        Err(err) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "error": err.to_string() })),
-        )
-            .into_response(),
+    match state.remove_link(&id) {
+        Ok(()) => Json(json!({ "ok": true, "applied": true })).into_response(),
+        Err(err) => bad_request(&err.to_string()),
     }
 }
 
@@ -287,7 +283,7 @@ async fn serve_hls(dir: PathBuf, rest: String) -> Response {
 
 async fn list_streams(State(state): State<Arc<AppState>>) -> Json<Value> {
     let streams: Vec<Value> = state
-        .streams
+        .all_streams()
         .iter()
         .map(|handle| {
             json!({
@@ -389,7 +385,7 @@ async fn audio(
 
     let profile = params.profile.clone();
 
-    let Some(handle) = state.variant(def, profile, params.start, params.loop_one) else {
+    let Some(handle) = state.variant(&def, profile, params.start, params.loop_one) else {
         return too_many_variants();
     };
 
