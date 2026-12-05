@@ -47,11 +47,9 @@ pub fn spawn_ingest(config: &IngestConfig, data_dir: &Path) -> Arc<VideoHandle> 
 }
 
 fn prepare(id: &str, name: &str, dir: PathBuf) -> VideoHandle {
-    for sub in ["video"] {
-        let target = dir.join(sub);
-        if let Err(err) = std::fs::create_dir_all(&target) {
-            error!(video = %id, %err, "create hls dir failed");
-        }
+    let target = dir.join("video");
+    if let Err(err) = std::fs::create_dir_all(&target) {
+        error!(video = %id, %err, "create hls dir failed");
     }
 
     let dir = dir.canonicalize().unwrap_or(dir);
