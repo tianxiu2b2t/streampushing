@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sp_core::{IngestConfig, VideoConfig};
-use tracing::{error, info, warn};
+use tracing::{error, warn};
 
 pub struct VideoHandle {
     pub id: String,
