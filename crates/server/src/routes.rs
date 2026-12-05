@@ -74,7 +74,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/readyz", get(readyz))
         .route("/api/version", get(api_version))
         .route("/api/streams", get(list_streams))
-        .route("/api/videos", get(list_videos))
+        .route("/api/videos", get(list_videos).post(add_video))
+        .route("/api/videos/{id}", axum::routing::delete(remove_video))
+        .route("/api/ingests", axum::routing::post(add_ingest))
         .route("/api/status", get(api_status))
         .route("/api/links", get(list_links).post(upsert_link))
         .route("/api/links/{id}", axum::routing::delete(delete_link))
@@ -182,6 +184,33 @@ async fn upsert_link(
 
 async fn delete_link(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
     match state.remove_link(&id) {
+        Ok(()) => Json(json!({ "ok": true, "applied": true })).into_response(),
+        Err(err) => bad_request(&err.to_string()),
+    }
+}
+
+async fn add_video(
+    State(state): State<Arc<AppState>>,
+    Json(config): Json<sp_core::VideoConfig>,
+) -> Response {
+    match state.add_video(&config) {
+        Ok(()) => Json(json!({ "ok": true, "applied": true })).into_response(),
+        Err(err) => bad_request(&err.to_string()),
+    }
+}
+
+async fn add_ingest(
+    State(state): State<Arc<AppState>>,
+    Json(config): Json<sp_core::IngestConfig>,
+) -> Response {
+    match state.add_ingest(&config) {
+        Ok(()) => Json(json!({ "ok": true, "applied": true })).into_response(),
+        Err(err) => bad_request(&err.to_string()),
+    }
+}
+
+async fn remove_video(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match state.remove_video(&id) {
         Ok(()) => Json(json!({ "ok": true, "applied": true })).into_response(),
         Err(err) => bad_request(&err.to_string()),
     }

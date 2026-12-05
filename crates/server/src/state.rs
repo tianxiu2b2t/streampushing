@@ -73,7 +73,7 @@ pub struct AppState {
     pub streams: Vec<Arc<StreamHandle>>,
     buses: HashMap<String, Arc<EventBus>>,
     stations: HashMap<String, Arc<Mutex<Station>>>,
-    videos: HashMap<String, Arc<VideoHandle>>,
+    videos: Mutex<HashMap<String, Arc<VideoHandle>>>,
     cache_dir: PathBuf,
     store: Arc<crate::store::Store>,
     auth_enabled: bool,
@@ -99,7 +99,7 @@ impl AppState {
             streams,
             buses,
             stations,
-            videos,
+            videos: Mutex::new(videos),
             cache_dir,
             store,
             auth_enabled: auth.enabled,
@@ -160,11 +160,48 @@ impl AppState {
     }
 
     pub fn video(&self, id: &str) -> Option<Arc<VideoHandle>> {
-        self.videos.get(id).cloned()
+        self.videos.lock().unwrap().get(id).cloned()
     }
 
     pub fn videos(&self) -> Vec<Arc<VideoHandle>> {
-        self.videos.values().cloned().collect()
+        self.videos.lock().unwrap().values().cloned().collect()
+    }
+
+    pub fn add_video(&self, config: &sp_core::VideoConfig) -> anyhow::Result<()> {
+        let data_dir = self
+            .cache_dir
+            .parent()
+            .map(|path| path.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("."));
+        let handle = crate::video::spawn(config, &data_dir);
+        self.videos
+            .lock()
+            .unwrap()
+            .insert(handle.id.clone(), handle);
+        Ok(())
+    }
+
+    pub fn add_ingest(&self, config: &sp_core::IngestConfig) -> anyhow::Result<()> {
+        let data_dir = self
+            .cache_dir
+            .parent()
+            .map(|path| path.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("."));
+        let handle = crate::video::spawn_ingest(config, &data_dir);
+        self.videos
+            .lock()
+            .unwrap()
+            .insert(handle.id.clone(), handle);
+        Ok(())
+    }
+
+    pub fn remove_video(&self, id: &str) -> anyhow::Result<()> {
+        let handle = self.videos.lock().unwrap().remove(id);
+        let Some(handle) = handle else {
+            anyhow::bail!("video '{id}' not found");
+        };
+        handle.stop();
+        Ok(())
     }
 
     pub fn titles(&self, id: &str) -> Vec<String> {

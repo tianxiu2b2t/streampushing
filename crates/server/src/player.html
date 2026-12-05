@@ -23,6 +23,13 @@
     .links .name { min-width: 90px; }
     .links .url { flex: 1; color: #8b93a7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .links button { padding: 4px 10px; font-size: 12px; }
+    .streams { display: grid; gap: 8px; margin-top: 14px; }
+    .stream-row { display: flex; gap: 10px; align-items: center; font-size: 13px;
+      background: #0f1115; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+    .stream-row .sname { min-width: 90px; font-weight: 600; }
+    .stream-row .scur { flex: 1; color: #8b93a7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .stream-row .slisteners { color: #8b93a7; min-width: 70px; text-align: right; }
+    .stream-row button { padding: 4px 10px; font-size: 12px; }
     .hint { color: var(--muted); font-size: 12px; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
     label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
@@ -89,6 +96,7 @@
       <button id="next">切歌</button>
     </div>
     <div id="status"></div>
+    <div id="streams-table" class="streams"></div>
 
     <div class="url">
       <code id="direct">—</code>
@@ -101,6 +109,7 @@
       <h2>视频（HLS）</h2>
       <video id="video" controls muted playsinline></video>
       <p class="hint" id="video-status">—</p>
+      <ul id="videos-list" class="links"></ul>
     </section>
 
     <section id="links-panel">
@@ -149,8 +158,8 @@
       return response;
     }
 
-    async function control(action) {
-      const id = $('stream').value;
+    async function control(action, target) {
+      const id = target || $('stream').value;
       if (!id) return;
       const response = await apiWrite('/api/streams/' + id + '/control', {
         method: 'POST',
@@ -190,9 +199,58 @@
         select.value = data.streams[0].id;
         connectEvents(data.streams[0].id);
         updateDirect();
-      } else {
+      }
+
+      renderStreams(data.streams || []);
+
+      if (!data.streams.length) {
         status.textContent = '没有配置任何流';
         $('play').disabled = true;
+      }
+    }
+
+    function renderStreams(streams) {
+      const box = $('streams-table');
+      box.innerHTML = '';
+      for (const stream of streams) {
+        const row = document.createElement('div');
+        row.className = 'stream-row';
+
+        const name = document.createElement('span');
+        name.className = 'sname';
+        name.textContent = stream.name;
+
+        const cur = document.createElement('span');
+        cur.className = 'scur';
+        cur.textContent = stream.current ? stream.current.title : '—';
+
+        const listeners = document.createElement('span');
+        listeners.className = 'slisteners';
+        listeners.textContent = (stream.listeners || 0) + ' 听众';
+
+        const play = document.createElement('button');
+        play.textContent = '播放';
+        play.addEventListener('click', () => {
+          $('stream').value = stream.id;
+          connectEvents(stream.id);
+          player.src = location.origin + audioUrl(stream.id, $('quality').value, '', '0');
+          player.play().catch(() => {});
+        });
+
+        const pause = document.createElement('button');
+        pause.textContent = '暂停';
+        pause.addEventListener('click', () => control('stop', stream.id));
+
+        const resume = document.createElement('button');
+        resume.textContent = '继续';
+        resume.addEventListener('click', () => control('start', stream.id));
+
+        const next = document.createElement('button');
+        next.textContent = '切歌';
+        next.addEventListener('click', () => control('next', stream.id));
+
+        row.append(name, cur, listeners, play, pause, resume, next);
+        box.appendChild(row);
       }
     }
 
@@ -281,6 +339,26 @@
       panel.hidden = false;
       videoStatus.textContent = item.name;
 
+      const list = document.getElementById('videos-list');
+      list.innerHTML = '';
+      for (const video of data.videos) {
+        const row = document.createElement('li');
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = video.name;
+        const link = document.createElement('span');
+        link.className = 'url';
+        link.textContent = video.video;
+        const remove = document.createElement('button');
+        remove.textContent = '停止';
+        remove.addEventListener('click', async () => {
+          await apiWrite('/api/videos/' + encodeURIComponent(video.id), { method: 'DELETE' });
+          loadVideos();
+        });
+        row.append(name, link, remove);
+        list.appendChild(row);
+      }
+
       if (window.Hls && window.Hls.isSupported()) {
         const hls = new window.Hls({ liveSyncDurationCount: 2 });
         hls.on(window.Hls.Events.ERROR, (_event, info) => {
@@ -354,6 +432,10 @@
     loadStreams().catch((error) => { status.textContent = '加载失败: ' + error; });
     loadVideos().catch((error) => { console.error(error); });
     loadLinks().catch((error) => { console.error(error); });
+
+    setInterval(() => {
+      fetch('/api/streams').then((r) => r.json()).then((data) => renderStreams(data.streams || [])).catch(() => {});
+    }, 10000);
     loadStatus();
     setInterval(loadStatus, 10000);
   </script>
