@@ -45,6 +45,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/streams", get(list_streams))
         .route("/api/videos", get(list_videos))
         .route("/api/status", get(api_status))
+        .route("/api/links", get(list_links).post(upsert_link))
+        .route("/api/links/{id}", axum::routing::delete(delete_link))
         .route("/media/{id}/audio", get(audio))
         .route("/media/{id}/events", get(events))
         .route("/media/{id}/video/{*path}", get(video_asset))
@@ -74,6 +76,40 @@ async fn api_version() -> Json<Value> {
         "name": sp_core::APP_NAME,
         "version": sp_core::version(),
     }))
+}
+
+async fn list_links(State(state): State<Arc<AppState>>) -> Json<Value> {
+    let links = state.store().links().unwrap_or_default();
+    Json(json!({ "links": links }))
+}
+
+async fn upsert_link(
+    State(state): State<Arc<AppState>>,
+    Json(link): Json<sp_core::LinkConfig>,
+) -> Response {
+    if link.id.trim().is_empty() || (link.url.trim().is_empty() && link.script.is_none()) {
+        return bad_request("id and (url or script) are required");
+    }
+
+    match state.store().upsert_link(&link) {
+        Ok(()) => Json(json!({ "ok": true, "restart_required": true })).into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn delete_link(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match state.store().delete_link(&id) {
+        Ok(()) => Json(json!({ "ok": true, "restart_required": true })).into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+    }
 }
 
 async fn api_status(State(state): State<Arc<AppState>>) -> Json<Value> {

@@ -4,6 +4,7 @@ mod link;
 mod routes;
 mod state;
 mod station;
+mod store;
 mod video;
 mod worker;
 
@@ -41,6 +42,10 @@ async fn main() -> anyhow::Result<()> {
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."));
 
+    let store = Arc::new(store::Store::open(&data_dir.join("streampushing.db"))?);
+    store.seed(&config.links)?;
+    let links = store.links()?;
+
     let mut defs = Vec::new();
 
     for stream in &config.streams {
@@ -52,13 +57,14 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    for link in &config.links {
+    for row in &links {
+        let link: sp_core::LinkConfig = row.clone().into();
         let dir = data_dir.join("cache").join("links").join(&link.id);
         if let Err(err) = std::fs::create_dir_all(&dir) {
             error!(link = %link.id, %err, "create link cache dir failed");
         }
 
-        link::spawn(link, &dir, config.proxy.as_deref());
+        link::spawn(&link, &dir, config.proxy.as_deref());
         defs.push(StreamDef {
             id: link.id.clone(),
             name: link.name.clone(),
@@ -121,6 +127,7 @@ async fn main() -> anyhow::Result<()> {
         stations,
         videos,
         data_dir.join("cache"),
+        store,
     ));
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 

@@ -16,6 +16,13 @@
     h2 { font-size: 15px; margin: 0 0 10px; }
     video { width: 100%; border-radius: 10px; background: #000; }
     #video-panel { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 18px; }
+    #links-panel { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 18px; }
+    .links { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+    .links li { display: flex; gap: 10px; align-items: center; font-size: 13px;
+      background: #0f1115; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+    .links .name { min-width: 90px; }
+    .links .url { flex: 1; color: #8b93a7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .links button { padding: 4px 10px; font-size: 12px; }
     .hint { color: var(--muted); font-size: 12px; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
     label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
@@ -91,6 +98,17 @@
       <h2>视频（HLS）</h2>
       <video id="video" controls muted playsinline></video>
       <p class="hint" id="video-status">—</p>
+    </section>
+
+    <section id="links-panel">
+      <h2>外链管理</h2>
+      <div class="row">
+        <div><label for="link-url">URL</label><input id="link-url" placeholder="https://example.com/song.mp3"></div>
+        <div><label for="link-name">名称</label><input id="link-name" placeholder="可选"></div>
+      </div>
+      <div class="actions"><button id="link-add" class="primary">添加外链</button><button id="link-refresh">刷新</button></div>
+      <ul id="links-list" class="links"></ul>
+      <p class="hint" id="links-status">新增/删除会写入 SQLite，重启服务后生效</p>
     </section>
   </main>
 
@@ -250,8 +268,57 @@
       } catch (_) {}
     }
 
+    async function loadLinks() {
+      const response = await fetch('/api/links');
+      const data = await response.json();
+      const list = document.getElementById('links-list');
+      list.innerHTML = '';
+      for (const link of data.links || []) {
+        const item = document.createElement('li');
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = link.name || link.id;
+        const url = document.createElement('span');
+        url.className = 'url';
+        url.textContent = link.url || ('script: ' + (link.script || ''));
+        const remove = document.createElement('button');
+        remove.textContent = '删除';
+        remove.addEventListener('click', async () => {
+          await fetch('/api/links/' + encodeURIComponent(link.id), { method: 'DELETE' });
+          loadLinks();
+        });
+        item.append(name, url, remove);
+        list.appendChild(item);
+      }
+    }
+
+    document.getElementById('link-add').addEventListener('click', async () => {
+      const url = document.getElementById('link-url').value.trim();
+      const name = document.getElementById('link-name').value.trim();
+      const linksStatus = document.getElementById('links-status');
+      if (!url) { linksStatus.textContent = '请填 URL'; return; }
+
+      const id = 'link' + Date.now();
+      const response = await fetch('/api/links', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, name: name || id, url })
+      });
+      if (response.ok) {
+        linksStatus.textContent = '已保存到数据库，重启服务后开始下载';
+        document.getElementById('link-url').value = '';
+        document.getElementById('link-name').value = '';
+        loadLinks();
+      } else {
+        linksStatus.textContent = '保存失败: ' + (await response.text());
+      }
+    });
+
+    document.getElementById('link-refresh').addEventListener('click', loadLinks);
+
     loadStreams().catch((error) => { status.textContent = '加载失败: ' + error; });
     loadVideos().catch((error) => { console.error(error); });
+    loadLinks().catch((error) => { console.error(error); });
     loadStatus();
     setInterval(loadStatus, 10000);
   </script>
