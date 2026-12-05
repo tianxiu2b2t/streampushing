@@ -1,510 +1,325 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>streampushing</title>
-  <style>
-    :root { color-scheme: dark; --bg:#0f1115; --panel:#151922; --line:#232834; --text:#e6e8ee; --muted:#8b93a7; --accent:#5b8cff; }
-    * { box-sizing: border-box; }
-    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; min-height: 100vh;
-      display: grid; place-items: center; background: var(--bg); color: var(--text); padding: 24px; }
-    main { width: min(640px, 100%); padding: 26px; border: 1px solid var(--line);
-      border-radius: 16px; background: var(--panel); }
-    header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
-    h1 { margin: 0; font-size: 18px; letter-spacing: .02em; }
-    h2 { font-size: 15px; margin: 0 0 10px; }
-    video { width: 100%; border-radius: 10px; background: #000; }
-    #video-panel { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 18px; }
-    #links-panel { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 18px; }
-    .links { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
-    .links li { display: flex; gap: 10px; align-items: center; font-size: 13px;
-      background: #0f1115; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-    .links .name { min-width: 90px; }
-    .links .url { flex: 1; color: #8b93a7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .links button { padding: 4px 10px; font-size: 12px; }
-    .streams { display: grid; gap: 8px; margin-top: 14px; }
-    .stream-row { display: flex; gap: 10px; align-items: center; font-size: 13px;
-      background: #0f1115; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-    .stream-row .sname { min-width: 90px; font-weight: 600; }
-    .stream-row .scur { flex: 1; color: #8b93a7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .stream-row .slisteners { color: #8b93a7; min-width: 70px; text-align: right; }
-    .stream-row button { padding: 4px 10px; font-size: 12px; }
-    .hint { color: var(--muted); font-size: 12px; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-    select, input { width: 100%; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--line);
-      background: #0f1115; color: var(--text); font: inherit; }
-    audio { width: 100%; margin-top: 18px; }
-    .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
-    button { padding: 9px 18px; border-radius: 9px; border: 1px solid var(--line);
-      background: #1b2030; color: var(--text); font: inherit; cursor: pointer; }
-    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    button:disabled { opacity: .45; cursor: default; }
-    .meta { display: flex; justify-content: space-between; gap: 12px; font-size: 13px;
-      border-top: 1px solid var(--line); padding-top: 14px; margin-top: 20px; }
-    .meta .label { color: var(--muted); }
-    code { font-size: 12px; word-break: break-all; color: #b9c2d6; }
-    #status { color: var(--muted); font-size: 13px; margin-top: 10px; min-height: 18px; }
-    .url { margin-top: 12px; display: flex; gap: 8px; align-items: center; }
-    .url code { flex: 1; padding: 8px 10px; border-radius: 8px; background: #0f1115; border: 1px solid var(--line); }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>streampushing</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0e14;--side:#11151f;--card:#151b28;--line:#232c3d;--text:#e7ebf3;--muted:#8b95a8;--accent:#5b8cff;--ok:#2ecc71;--warn:#f5a623;--err:#ff5c5c}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+.app{display:flex;min-height:100vh}
+.side{width:210px;flex:0 0 210px;background:var(--side);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:18px}
+.brand{font-weight:700;letter-spacing:.03em;font-size:16px}
+.brand small{display:block;color:var(--muted);font-weight:400;font-size:11px;margin-top:4px}
+nav{display:grid;gap:4px}
+nav button{text-align:left;background:none;border:0;color:var(--muted);padding:9px 10px;border-radius:8px;font:inherit;cursor:pointer}
+nav button:hover{background:#1a2130;color:var(--text)}
+nav button.active{background:var(--accent);color:#fff}
+.side-foot{margin-top:auto;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;line-height:1.6}
+.main{flex:1;padding:22px 26px;min-width:0}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+h1{font-size:18px;margin:0}
+button{font:inherit;cursor:pointer}
+.btn{background:#1b2436;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px}
+.btn:hover{border-color:#33415c}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.danger{color:#ffb3b3;border-color:#4b2530}
+.btn.small{padding:4px 9px;font-size:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card .k{color:var(--muted);font-size:12px}
+.card .v{font-size:24px;font-weight:650;margin-top:6px}
+.card .s{color:var(--muted);font-size:12px;margin-top:4px}
+section{display:none}
+section.active{display:block}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;font-size:13px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--muted);font-weight:500;font-size:12px;background:#121826}
+tr:last-child td{border-bottom:0}
+td .muted{color:var(--muted)}
+td .actions{display:flex;gap:6px;flex-wrap:wrap}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;background:#1b2436;color:var(--muted)}
+.badge.live{background:rgba(46,204,113,.15);color:var(--ok)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.form label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.form input,.form select{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:#0f1420;color:var(--text);font:inherit}
+.form .full{grid-column:1/-1;display:flex;gap:10px;align-items:center}
+audio{width:100%;margin-top:12px}
+video{width:100%;max-height:360px;background:#000;border-radius:10px}
+.hint{color:var(--muted);font-size:12px;margin-top:8px}
+@media(max-width:760px){.app{flex-direction:column}.side{width:auto;flex:auto}.main{padding:16px}}
+</style>
 </head>
 <body>
-  <main>
+<div class="app">
+  <aside class="side">
+    <div class="brand">streampushing<small>audio · video · rtmp</small></div>
+    <nav>
+      <button class="active" data-tab="overview">概览</button>
+      <button data-tab="audio">音频流</button>
+      <button data-tab="video">视频 / RTMP</button>
+      <button data-tab="links">外链</button>
+      <button data-tab="system">系统</button>
+    </nav>
+    <div class="side-foot">
+      缓存 <strong id="cache">—</strong><br>
+      写操作 Token <strong id="token-state">未设置</strong>
+    </div>
+  </aside>
+  <main class="main">
     <header>
-      <h1>streampushing</h1>
-      <span class="hint"><span id="buffer">—</span> · <span id="cache">—</span> · <span id="now">—</span></span>
+      <h1 id="title">概览</h1>
+      <button class="btn" id="refresh">刷新</button>
     </header>
-    <div class="row">
-      <div>
-        <label for="stream">流</label>
-        <select id="stream"></select>
-      </div>
-      <div>
-        <label for="quality">音质</label>
-        <select id="quality">
-          <option value="96">低 · 96 kbps</option>
-          <option value="128" selected>标准 · 128 kbps</option>
-          <option value="192">高 · 192 kbps</option>
-          <option value="320">超高 · 320 kbps</option>
-        </select>
-      </div>
-    </div>
-    <div class="row">
-      <div>
-        <label for="seek">起始偏移（秒，可留空）</label>
-        <input id="seek" type="number" min="0" step="1" placeholder="0">
-      </div>
-      <div>
-        <label for="loop">循环</label>
-        <select id="loop">
-          <option value="0" selected>关闭</option>
-          <option value="1">单曲循环</option>
-        </select>
-      </div>
-    </div>
 
-    <audio id="player" controls preload="none"></audio>
-
-    <div class="actions">
-      <button id="play" class="primary">播放</button>
-      <button id="stop">停止</button>
-      <button id="sync">同步到直播</button>
-      <button id="pause">暂停推流</button>
-      <button id="resume">继续推流</button>
-      <button id="next">切歌</button>
-    </div>
-    <div id="status"></div>
-    <div class="row">
-      <div><label for="stream-id">新流 ID</label><input id="stream-id" placeholder="radio2"></div>
-      <div><label for="stream-dir">媒体目录</label><input id="stream-dir" placeholder="./media/radio2"></div>
-    </div>
-    <div class="actions"><button id="stream-add" class="primary">添加流</button></div>
-    <div id="streams-table" class="streams"></div>
-
-    <div class="url">
-      <code id="direct">—</code>
-      <button id="copy" type="button">复制</button>
-    </div>
-
-    <div class="meta"><span class="label">当前播放</span><span id="track">—</span></div>
-
-    <section id="video-panel" hidden>
-      <h2>视频（HLS）</h2>
-      <video id="video" controls muted playsinline></video>
-      <p class="hint" id="video-status">—</p>
-      <ul id="videos-list" class="links"></ul>
-      <div class="row">
-        <div><label for="video-file">视频文件路径</label><input id="video-file" placeholder="./media/video1/xxx.mp4"></div>
-        <div><label for="video-name">名称</label><input id="video-name" placeholder="可选"></div>
+    <section id="tab-overview" class="active">
+      <div class="cards">
+        <div class="card"><div class="k">音频流</div><div class="v" id="m-streams">0</div><div class="s">运行中</div></div>
+        <div class="card"><div class="k">视频 / RTMP</div><div class="v" id="m-videos">0</div><div class="s">HLS 输出</div></div>
+        <div class="card"><div class="k">听众</div><div class="v" id="m-listeners">0</div><div class="s">全部流合计</div></div>
+        <div class="card"><div class="k">缓存</div><div class="v" id="m-cache">0 MB</div><div class="s">上限 2 GB</div></div>
       </div>
-      <div class="actions"><button id="video-add" class="primary">添加 / 换源</button></div>
+      <audio id="player" controls preload="none"></audio>
+      <p class="hint">从「音频流」页点播放，这里会接着播；也可直接打开 /media/{id}/audio。</p>
     </section>
 
-    <section id="links-panel">
-      <h2>外链管理</h2>
-      <div class="row">
-        <div><label for="link-url">URL</label><input id="link-url" placeholder="https://example.com/song.mp3"></div>
-        <div><label for="link-name">名称</label><input id="link-name" placeholder="可选"></div>
+    <section id="tab-audio">
+      <div class="form">
+        <div><label for="s-id">流 ID</label><input id="s-id" placeholder="radio2"></div>
+        <div><label for="s-name">名称</label><input id="s-name" placeholder="可选"></div>
+        <div><label for="s-dir">媒体目录</label><input id="s-dir" placeholder="./media/radio2"></div>
+        <div><label for="s-order">顺序</label><select id="s-order"><option value="seq">顺序</option><option value="random">随机</option></select></div>
+        <div class="full"><button class="btn primary" id="s-add">添加流</button><span class="hint" id="s-msg"></span></div>
       </div>
-      <div class="actions"><button id="link-add" class="primary">添加外链</button><button id="link-refresh">刷新</button></div>
-      <ul id="links-list" class="links"></ul>
-      <p class="hint" id="links-status">新增/删除会写入 SQLite，重启服务后生效</p>
+      <table><thead><tr><th>流</th><th>当前曲目</th><th>曲库</th><th>听众</th><th>操作</th></tr></thead><tbody id="audio-body"></tbody></table>
+    </section>
+
+    <section id="tab-video">
+      <div class="form">
+        <div><label for="v-file">视频文件路径</label><input id="v-file" placeholder="./media/video1/xxx.mp4"></div>
+        <div><label for="v-name">名称</label><input id="v-name" placeholder="可选"></div>
+        <div class="full"><button class="btn primary" id="v-add">添加 / 换源</button><span class="hint" id="v-msg"></span></div>
+      </div>
+      <video id="video" controls muted playsinline></video>
+      <p class="hint" id="video-src">—</p>
+      <table style="margin-top:12px"><thead><tr><th>流</th><th>HLS</th><th>操作</th></tr></thead><tbody id="video-body"></tbody></table>
+    </section>
+
+    <section id="tab-links">
+      <div class="form">
+        <div><label for="l-url">URL</label><input id="l-url" placeholder="https://example.com/song.mp3"></div>
+        <div><label for="l-name">名称</label><input id="l-name" placeholder="可选"></div>
+        <div class="full"><button class="btn primary" id="l-add">添加外链</button><span class="hint" id="l-msg"></span></div>
+      </div>
+      <table><thead><tr><th>名称</th><th>URL / 脚本</th><th>操作</th></tr></thead><tbody id="link-body"></tbody></table>
+    </section>
+
+    <section id="tab-system">
+      <div class="form">
+        <div><label for="token">管理 Token（写操作）</label><input id="token" placeholder="留空表示清除"></div>
+        <div class="full"><button class="btn" id="token-save">保存 Token</button><span class="hint">存在浏览器 localStorage，不写服务端</span></div>
+      </div>
+      <table><thead><tr><th>项</th><th>值</th></tr></thead><tbody>
+        <tr><td>服务版本</td><td id="sys-version" class="muted">—</td></tr>
+        <tr><td>缓存目录</td><td class="muted">data/cache</td></tr>
+        <tr><td>音频接口</td><td class="muted">/media/{id}/audio?abr=128</td></tr>
+        <tr><td>视频接口</td><td class="muted">/media/{id}/video/index.m3u8</td></tr>
+        <tr><td>RTMP 推流</td><td class="muted">rtmp://host:1935/live/{key}</td></tr>
+      </tbody></table>
     </section>
   </main>
+</div>
 
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
-  <script>
-    const $ = (id) => document.getElementById(id);
-    const player = $('player');
-    const status = $('status');
-    const track = $('track');
-    const now = $('now');
-    const direct = $('direct');
-    let source = null;
+<script>
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem('sp_token') || '';
 
-    function audioUrl(streamId, quality, seek, loop) {
-      const params = new URLSearchParams({ abr: String(quality) });
-      if (seek !== '' && Number(seek) > 0) params.set('t', String(Math.floor(Number(seek))));
-      if (loop === '1') params.set('loop', '1');
-      return '/media/' + streamId + '/audio?' + params.toString();
+function setToken(value) {
+  token = value.trim();
+  if (token) localStorage.setItem('sp_token', token);
+  else localStorage.removeItem('sp_token');
+  $('token-state').textContent = token ? '已设置' : '未设置';
+  $('token').value = token;
+}
+
+async function api(path, options = {}) {
+  const headers = Object.assign({}, options.headers || {});
+  if (token) headers.Authorization = 'Bearer ' + token;
+
+  let response = await fetch(path, Object.assign({}, options, { headers }));
+  if (response.status === 401) {
+    const input = prompt('需要管理 Token');
+    if (input) {
+      setToken(input);
+      headers.Authorization = 'Bearer ' + token;
+      response = await fetch(path, Object.assign({}, options, { headers }));
     }
+  }
+  return response;
+}
 
-    async function apiWrite(url, options = {}) {
-      const token = localStorage.getItem('sp_token');
-      const headers = { ...(options.headers || {}) };
-      if (token) headers.Authorization = 'Bearer ' + token;
+async function getJSON(path) {
+  const response = await fetch(path);
+  return response.json();
+}
 
-      let response = await fetch(url, { ...options, headers });
-      if (response.status === 401) {
-        const input = prompt('管理 Token');
-        if (input) {
-          localStorage.setItem('sp_token', input);
-          headers.Authorization = 'Bearer ' + input;
-          response = await fetch(url, { ...options, headers });
-        }
+function fmtBytes(bytes) {
+  if (!bytes) return '0 MB';
+  return (bytes / 1048576).toFixed(1) + ' MB';
+}
+
+function tab(name) {
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('main section').forEach((s) => s.classList.toggle('active', s.id === 'tab-' + name));
+  $('title').textContent = { overview: '概览', audio: '音频流', video: '视频 / RTMP', links: '外链', system: '系统' }[name] || name;
+}
+
+document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => tab(b.dataset.tab)));
+
+async function control(id, action) {
+  await api('/api/streams/' + id + '/control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action })
+  });
+  refresh();
+}
+
+async function removeStream(id) {
+  const response = await api('/api/streams', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id })
+  });
+  if (!response.ok) alert(await response.text());
+  refresh();
+}
+
+function play(id) {
+  $('player').src = '/media/' + id + '/audio?abr=128';
+  $('player').play().catch(() => {});
+}
+
+async function refresh() {
+  const [status, streams, videos, links] = await Promise.all([
+    getJSON('/api/status'), getJSON('/api/streams'), getJSON('/api/videos'), getJSON('/api/links')
+  ]);
+
+  $('cache').textContent = fmtBytes(status.cache_bytes);
+  $('m-cache').textContent = fmtBytes(status.cache_bytes);
+  $('m-streams').textContent = status.streams;
+  $('m-videos').textContent = status.videos;
+
+  let listeners = 0;
+  const rows = (streams.streams || []).map((s) => {
+    listeners += s.listeners || 0;
+    return '<tr><td><strong>' + s.name + '</strong><br><span class="muted">' + s.id + '</span></td>' +
+      '<td>' + (s.current ? s.current.title : '<span class="muted">—</span>') + '</td>' +
+      '<td class="muted">' + (s.tracks ? s.tracks.length : 0) + ' 首</td>' +
+      '<td><span class="badge ' + (s.listeners ? 'live' : '') + '">' + (s.listeners || 0) + '</span></td>' +
+      '<td><div class="actions">' +
+      '<button class="btn small" onclick="play(\'' + s.id + '\')">播放</button>' +
+      '<button class="btn small" onclick="control(\'' + s.id + '\',\'stop\')">暂停</button>' +
+      '<button class="btn small" onclick="control(\'' + s.id + '\',\'start\')">继续</button>' +
+      '<button class="btn small" onclick="control(\'' + s.id + '\',\'next\')">切歌</button>' +
+      '<button class="btn small danger" onclick="removeStream(\'' + s.id + '\')">删除</button>' +
+      '</div></td></tr>';
+  });
+  $('audio-body').innerHTML = rows.join('') || '<tr><td colspan="5" class="muted">还没有流</td></tr>';
+  $('m-listeners').textContent = listeners;
+
+  const videoRows = (videos.videos || []).map((v) =>
+    '<tr><td><strong>' + v.name + '</strong><br><span class="muted">' + v.id + '</span></td>' +
+    '<td class="muted">' + v.video + '</td>' +
+    '<td><div class="actions"><a class="btn small" href="' + v.video + '" target="_blank" rel="noreferrer">打开</a>' +
+    '<button class="btn small danger" onclick="removeVideo(\'' + v.id + '\')">停止</button></div></td></tr>'
+  );
+  $('video-body').innerHTML = videoRows.join('') || '<tr><td colspan="3" class="muted">还没有视频源</td></tr>';
+
+  const first = (videos.videos || [])[0];
+  if (first) {
+    $('video-src').textContent = first.video;
+    if (window.Hls && window.Hls.isSupported()) {
+      if (!window.__hls) {
+        window.__hls = new window.Hls({ liveSyncDurationCount: 2 });
+        window.__hls.attachMedia($('video'));
       }
-      return response;
+      window.__hls.loadSource(first.video);
+    } else {
+      $('video').src = first.video;
     }
+  }
 
-    async function control(action, target) {
-      const id = target || $('stream').value;
-      if (!id) return;
-      const response = await apiWrite('/api/streams/' + id + '/control', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action })
-      });
-      status.textContent = response.ok ? ('已执行: ' + action) : ('失败: HTTP ' + response.status);
-    }
+  const linkRows = (links.links || []).map((l) =>
+    '<tr><td><strong>' + (l.name || l.id) + '</strong><br><span class="muted">' + l.id + '</span></td>' +
+    '<td class="muted">' + (l.url || ('script: ' + (l.script || ''))) + '</td>' +
+    '<td><button class="btn small danger" onclick="removeLink(\'' + l.id + '\')">删除</button></td></tr>'
+  );
+  $('link-body').innerHTML = linkRows.join('') || '<tr><td colspan="3" class="muted">还没有外链</td></tr>';
+}
 
-    $('pause').addEventListener('click', () => control('stop'));
-    $('resume').addEventListener('click', () => control('start'));
-    $('next').addEventListener('click', () => control('next'));
+async function removeVideo(id) {
+  const response = await api('/api/videos/' + id, { method: 'DELETE' });
+  if (!response.ok) alert(await response.text());
+  refresh();
+}
 
-    function connectEvents(streamId) {
-      if (source) source.close();
-      source = new EventSource('/media/' + streamId + '/events');
-      source.addEventListener('track', (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          track.textContent = data.title;
-        } catch (_) {}
-      });
-    }
+async function removeLink(id) {
+  const response = await api('/api/links/' + id, { method: 'DELETE' });
+  if (!response.ok) alert(await response.text());
+  refresh();
+}
 
-    async function loadStreams() {
-      const response = await fetch('/api/streams');
-      const data = await response.json();
-      const select = $('stream');
-      select.innerHTML = '';
-      for (const stream of data.streams) {
-        const option = document.createElement('option');
-        option.value = stream.id;
-        option.textContent = stream.name + ' (' + stream.id + ')';
-        select.appendChild(option);
-      }
-      if (data.streams.length) {
-        select.value = data.streams[0].id;
-        connectEvents(data.streams[0].id);
-        updateDirect();
-      }
+$('s-add').addEventListener('click', async () => {
+  const id = $('s-id').value.trim();
+  const dir = $('s-dir').value.trim();
+  const name = $('s-name').value.trim() || id;
+  if (!id || !dir) { $('s-msg').textContent = 'ID 和目录必填'; return; }
+  const response = await api('/api/streams', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, name, dir, order: $('s-order').value })
+  });
+  $('s-msg').textContent = response.ok ? '已添加' : await response.text();
+  if (response.ok) { $('s-id').value = ''; $('s-dir').value = ''; refresh(); }
+});
 
-      renderStreams(data.streams || []);
+$('v-add').addEventListener('click', async () => {
+  const file = $('v-file').value.trim();
+  const name = $('v-name').value.trim();
+  if (!file) { $('v-msg').textContent = '文件路径必填'; return; }
+  const id = 'video' + Date.now();
+  const response = await api('/api/videos', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, name: name || id, file, width: 1920, height: 1080, fps: 30, bitrate_kbps: 6000, preset: 'veryfast' })
+  });
+  $('v-msg').textContent = response.ok ? '已启动' : await response.text();
+  if (response.ok) { $('v-file').value = ''; refresh(); }
+});
 
-      if (!data.streams.length) {
-        status.textContent = '没有配置任何流';
-        $('play').disabled = true;
-      }
-    }
+$('l-add').addEventListener('click', async () => {
+  const url = $('l-url').value.trim();
+  if (!url) { $('l-msg').textContent = 'URL 必填'; return; }
+  const id = 'link' + Date.now();
+  const response = await api('/api/links', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, name: $('l-name').value.trim() || id, url })
+  });
+  $('l-msg').textContent = response.ok ? '已添加并开始下载' : await response.text();
+  if (response.ok) { $('l-url').value = ''; refresh(); }
+});
 
-    function renderStreams(streams) {
-      const box = $('streams-table');
-      box.innerHTML = '';
-      for (const stream of streams) {
-        const row = document.createElement('div');
-        row.className = 'stream-row';
+$('token-save').addEventListener('click', () => {
+  setToken($('token').value);
+  $('token').parentElement.querySelector('.hint').textContent = '已保存';
+});
 
-        const name = document.createElement('span');
-        name.className = 'sname';
-        name.textContent = stream.name;
+$('refresh').addEventListener('click', refresh);
 
-        const cur = document.createElement('span');
-        cur.className = 'scur';
-        cur.textContent = stream.current ? stream.current.title : '—';
-
-        const listeners = document.createElement('span');
-        listeners.className = 'slisteners';
-        listeners.textContent = (stream.listeners || 0) + ' 听众';
-
-        const play = document.createElement('button');
-        play.textContent = '播放';
-        play.addEventListener('click', () => {
-          $('stream').value = stream.id;
-          connectEvents(stream.id);
-          player.src = location.origin + audioUrl(stream.id, $('quality').value, '', '0');
-          player.play().catch(() => {});
-        });
-
-        const pause = document.createElement('button');
-        pause.textContent = '暂停';
-        pause.addEventListener('click', () => control('stop', stream.id));
-
-        const resume = document.createElement('button');
-        resume.textContent = '继续';
-        resume.addEventListener('click', () => control('start', stream.id));
-
-        const next = document.createElement('button');
-        next.textContent = '切歌';
-        next.addEventListener('click', () => control('next', stream.id));
-
-        const remove = document.createElement('button');
-        remove.textContent = '删除';
-        remove.addEventListener('click', async () => {
-          await apiWrite('/api/streams', {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: stream.id })
-          });
-          loadStreams();
-        });
-
-        row.append(name, cur, listeners, play, pause, resume, next, remove);
-        box.appendChild(row);
-      }
-    }
-
-    function updateDirect() {
-      const url = audioUrl($('stream').value, $('quality').value, $('seek').value, $('loop').value);
-      direct.textContent = location.origin + url;
-    }
-
-    $('play').addEventListener('click', () => {
-      const url = audioUrl($('stream').value, $('quality').value, $('seek').value, $('loop').value);
-      player.src = location.origin + url;
-      player.play().catch((error) => { status.textContent = '播放失败: ' + error.message; });
-      status.textContent = '正在连接 ' + $('quality').value + ' kbps …';
-      updateDirect();
-    });
-
-    $('stop').addEventListener('click', () => {
-      player.pause();
-      player.removeAttribute('src');
-      player.load();
-      status.textContent = '已停止';
-    });
-
-    $('stream').addEventListener('change', () => {
-      connectEvents($('stream').value);
-      updateDirect();
-      now.textContent = '—';
-    });
-
-    ['quality', 'seek', 'loop'].forEach((id) => $(id).addEventListener('input', updateDirect));
-
-    $('copy').addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(direct.textContent);
-        status.textContent = '已复制直链';
-      } catch (_) {
-        status.textContent = '复制失败，请手动选择';
-      }
-    });
-
-    player.addEventListener('playing', () => { status.textContent = '播放中'; });
-    player.addEventListener('error', () => { status.textContent = '连接失败，检查流是否在播放'; });
-
-    // 面板的延迟主要来自浏览器缓冲；显示出来方便判断"不同步"。
-    function updateBuffer() {
-      const buffer = document.getElementById('buffer');
-      if (!player.buffered.length) {
-        buffer.textContent = '缓冲 —';
-        return;
-      }
-      const end = player.buffered.end(player.buffered.length - 1);
-      const ahead = Math.max(0, end - player.currentTime);
-      buffer.textContent = '缓冲 ' + ahead.toFixed(1) + 's';
-    }
-    player.addEventListener('timeupdate', updateBuffer);
-    player.addEventListener('progress', updateBuffer);
-
-    // 丢弃本地缓冲、重新连到直播头，和最晚打开的设备对齐。
-    document.getElementById('sync').addEventListener('click', () => {
-      if (!player.src) {
-        status.textContent = '先点播放';
-        return;
-      }
-
-      const url = new URL(player.src);
-      url.searchParams.set('_', String(Date.now()));
-      const wasPlaying = !player.paused;
-      player.src = url.toString();
-      player.load();
-      if (wasPlaying) {
-        player.play().catch((error) => { status.textContent = '同步失败: ' + error.message; });
-      }
-      status.textContent = '已重新连接直播头';
-    });
-
-    async function loadVideos() {
-      const response = await fetch('/api/videos');
-      const data = await response.json();
-      if (!data.videos || !data.videos.length) return;
-
-      const video = document.getElementById('video');
-      const panel = document.getElementById('video-panel');
-      const videoStatus = document.getElementById('video-status');
-      const item = data.videos[0];
-
-      panel.hidden = false;
-      videoStatus.textContent = item.name;
-
-      const list = document.getElementById('videos-list');
-      list.innerHTML = '';
-      for (const video of data.videos) {
-        const row = document.createElement('li');
-        const name = document.createElement('span');
-        name.className = 'name';
-        name.textContent = video.name;
-        const link = document.createElement('span');
-        link.className = 'url';
-        link.textContent = video.video;
-        const remove = document.createElement('button');
-        remove.textContent = '停止';
-        remove.addEventListener('click', async () => {
-          await apiWrite('/api/videos/' + encodeURIComponent(video.id), { method: 'DELETE' });
-          loadVideos();
-        });
-        row.append(name, link, remove);
-        list.appendChild(row);
-      }
-
-      if (window.Hls && window.Hls.isSupported()) {
-        const hls = new window.Hls({ liveSyncDurationCount: 2 });
-        hls.on(window.Hls.Events.ERROR, (_event, info) => {
-          videoStatus.textContent = 'HLS 错误: ' + info.type;
-        });
-        hls.loadSource(item.video);
-        hls.attachMedia(video);
-      } else {
-        video.src = item.video;
-        videoStatus.textContent = item.name + '（使用原生 HLS）';
-      }
-    }
-
-    async function loadStatus() {
-      try {
-        const response = await fetch('/api/status');
-        const data = await response.json();
-        document.getElementById('cache').textContent =
-          '缓存 ' + (data.cache_bytes / 1048576).toFixed(1) + 'MB';
-      } catch (_) {}
-    }
-
-    async function loadLinks() {
-      const response = await fetch('/api/links');
-      const data = await response.json();
-      const list = document.getElementById('links-list');
-      list.innerHTML = '';
-      for (const link of data.links || []) {
-        const item = document.createElement('li');
-        const name = document.createElement('span');
-        name.className = 'name';
-        name.textContent = link.name || link.id;
-        const url = document.createElement('span');
-        url.className = 'url';
-        url.textContent = link.url || ('script: ' + (link.script || ''));
-        const remove = document.createElement('button');
-        remove.textContent = '删除';
-        remove.addEventListener('click', async () => {
-          await apiWrite('/api/links/' + encodeURIComponent(link.id), { method: 'DELETE' });
-          loadLinks();
-        });
-        item.append(name, url, remove);
-        list.appendChild(item);
-      }
-    }
-
-    document.getElementById('link-add').addEventListener('click', async () => {
-      const url = document.getElementById('link-url').value.trim();
-      const name = document.getElementById('link-name').value.trim();
-      const linksStatus = document.getElementById('links-status');
-      if (!url) { linksStatus.textContent = '请填 URL'; return; }
-
-      const id = 'link' + Date.now();
-      const response = await apiWrite('/api/links', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, name: name || id, url })
-      });
-      if (response.ok) {
-        linksStatus.textContent = '已保存到数据库，重启服务后开始下载';
-        document.getElementById('link-url').value = '';
-        document.getElementById('link-name').value = '';
-        loadLinks();
-      } else {
-        linksStatus.textContent = '保存失败: ' + (await response.text());
-      }
-    });
-
-    document.getElementById('link-refresh').addEventListener('click', loadLinks);
-
-    loadStreams().catch((error) => { status.textContent = '加载失败: ' + error; });
-    loadVideos().catch((error) => { console.error(error); });
-    document.getElementById('video-add').addEventListener('click', async () => {
-      const file = document.getElementById('video-file').value.trim();
-      const name = document.getElementById('video-name').value.trim();
-      const videoStatus = document.getElementById('video-status');
-      if (!file) { videoStatus.textContent = '请填视频文件路径'; return; }
-
-      const id = 'video' + Date.now();
-      const response = await apiWrite('/api/videos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id,
-          name: name || id,
-          file,
-          width: 1920,
-          height: 1080,
-          fps: 30,
-          bitrate_kbps: 6000,
-          preset: 'veryfast'
-        })
-      });
-
-      if (response.ok) {
-        videoStatus.textContent = '已启动: ' + (name || id);
-        loadVideos();
-      } else {
-        videoStatus.textContent = '失败: ' + (await response.text());
-      }
-    });
-
-    document.getElementById('stream-add').addEventListener('click', async () => {
-      const id = document.getElementById('stream-id').value.trim();
-      const dir = document.getElementById('stream-dir').value.trim();
-      const status = document.getElementById('status');
-      if (!id || !dir) { status.textContent = '请填流 ID 和目录'; return; }
-
-      const response = await apiWrite('/api/streams', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, name: id, dir, order: 'seq' })
-      });
-
-      status.textContent = response.ok ? ('已添加流: ' + id) : ('失败: ' + (await response.text()));
-      if (response.ok) loadStreams();
-    });
-
-    loadLinks().catch((error) => { console.error(error); });
-
-    setInterval(() => {
-      fetch('/api/streams').then((r) => r.json()).then((data) => renderStreams(data.streams || [])).catch(() => {});
-    }, 10000);
-    loadStatus();
-    setInterval(loadStatus, 10000);
-  </script>
+setToken(token);
+$('sys-version').textContent = 'streampushing';
+refresh();
+setInterval(refresh, 10000);
+</script>
 </body>
 </html>
