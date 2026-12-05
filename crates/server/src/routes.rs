@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::{collections::HashMap, convert::Infallible, sync::Arc, time::Duration};
 
 use axum::{
@@ -47,6 +48,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/media/{id}/audio", get(audio))
         .route("/media/{id}/events", get(events))
         .route("/media/{id}/video/{*path}", get(video_asset))
+        .route("/media/{id}/mixed/{*path}", get(mixed_asset))
+        .route("/media/{id}/mixed", get(mixed_entry))
         .fallback(not_found)
         .with_state(state)
 }
@@ -94,7 +97,8 @@ async fn list_videos(State(state): State<Arc<AppState>>) -> Json<Value> {
             json!({
                 "id": handle.id,
                 "name": handle.name,
-                "playlist": format!("/media/{}/video/index.m3u8", handle.id),
+                "video": format!("/media/{}/video/index.m3u8", handle.id),
+                "mixed": format!("/media/{}/mixed/index.m3u8", handle.id),
             })
         })
         .collect();
@@ -110,12 +114,41 @@ async fn video_asset(
         return not_found().await.into_response();
     };
 
-    let candidate = handle.dir.join(rest.trim_start_matches('/'));
+    serve_hls(handle.video_dir(), rest).await
+}
+
+async fn mixed_asset(
+    State(state): State<Arc<AppState>>,
+    Path((id, rest)): Path<(String, String)>,
+) -> Response {
+    let Some(handle) = state.video(&id) else {
+        return not_found().await.into_response();
+    };
+
+    serve_hls(handle.mixed_dir(), rest).await
+}
+
+/// 没有视频时 mixed 回落成音频流。
+async fn mixed_entry(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    if state.video(&id).is_some() {
+        return axum::response::Redirect::temporary(&format!("/media/{id}/mixed/index.m3u8"))
+            .into_response();
+    }
+
+    if state.def(&id).is_some() {
+        return axum::response::Redirect::temporary(&format!("/media/{id}/audio")).into_response();
+    }
+
+    not_found().await.into_response()
+}
+
+async fn serve_hls(dir: PathBuf, rest: String) -> Response {
+    let candidate = dir.join(rest.trim_start_matches('/'));
     let Ok(path) = candidate.canonicalize() else {
         return not_found().await.into_response();
     };
 
-    if !path.starts_with(&handle.dir) {
+    if !path.starts_with(&dir) {
         return not_found().await.into_response();
     }
 

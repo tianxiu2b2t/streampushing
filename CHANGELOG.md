@@ -2,6 +2,14 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.10.0] - 2026-12-05
+
+### Changed
+
+- 视频输出拆成两路 HLS：/media/{id}/video 纯视频（-an），/media/{id}/mixed 视频+音频。
+- /media/{id}/mixed 在没有视频源时 302 到 /media/{id}/audio，实现「mixed 优先视频(含音频)，否则音频」。
+- 面板默认播放 mixed 列表。
+
 ## [0.9.0] - 2026-12-05
 
 ### Added

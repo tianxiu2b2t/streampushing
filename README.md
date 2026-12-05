@@ -21,7 +21,9 @@ Rust + FFmpeg 的音频 / 视频 / 直播推流服务，内置常驻 Web 面板�
 
 ## 视频 / RTMP（Phase 3）
 
-- 本地视频循环转 HLS：`[[videos]]`，播放地址 `/media/{id}/video/index.m3u8`
+- 本地视频循环转 HLS：`[[videos]]`
+  - 纯视频：`/media/{id}/video/index.m3u8`（无音频）
+  - 音视频：`/media/{id}/mixed/index.m3u8`；没有视频源时 `mixed` 回落到音频流
 - RTMP 接入：`[[ingests]]`，OBS 推 `rtmp://<host>:1935/live/<key>`，输出同样的 HLS
 - 面板底部有 HLS 播放器（hls.js）
 - 没有可播内容时音频输出静音，不会让 BASS/VCMP 断流

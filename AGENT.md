@@ -40,7 +40,8 @@ Rust + FFmpeg 的音频 / 视频 / 直播推流服务，内置常驻 Web 面板�
 - [ ] 163/bilibili 具体适配脚本、外链直播转发
 - [x] Phase 3 视频 HLS（[[videos]]，ffmpeg sidecar，2s 分段）
 - [x] Phase 3 RTMP 接入（[[ingests]]，ffmpeg -listen 1 → HLS）
-- [ ] 视频每连接参数、mixed 合成、低延迟 HLS、静音保活已完成但需长测
+- [x] video（纯视频，-an）与 mixed（视频+音频）双路 HLS；mixed 无视频时回落音频
+- [ ] 视频每连接参数、低延迟 HLS
 - [ ] Phase 4：自有节点 RTMP、发布
 
 ## 4. 关键决策（详见 ENTRY）
