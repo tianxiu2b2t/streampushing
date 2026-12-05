@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>streampushing</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh;
+      display: grid; place-items: center; background: #0f1115; color: #e6e8ee; }
+    main { width: min(560px, 92vw); padding: 28px; border: 1px solid #232834;
+      border-radius: 14px; background: #151922; }
+    h1 { margin: 0 0 6px; font-size: 18px; letter-spacing: .02em; }
+    p { margin: 0 0 18px; color: #8b93a7; font-size: 13px; }
+    audio { width: 100%; margin: 10px 0 16px; }
+    .meta { display: flex; justify-content: space-between; font-size: 13px;
+      border-top: 1px solid #232834; padding-top: 12px; }
+    .meta span:first-child { color: #8b93a7; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>streampushing</h1>
+    <p id="status">正在加载流信息…</p>
+    <audio id="player" controls preload="none"></audio>
+    <div class="meta"><span>当前播放</span><span id="track">—</span></div>
+    <div class="meta"><span>订阅</span><span><a id="events" href="#">SSE</a> · <a id="direct" href="#">MP3</a></span></div>
+  </main>
+  <script>
+    const status = document.getElementById('status');
+    const player = document.getElementById('player');
+    const track = document.getElementById('track');
+
+    async function boot() {
+      const response = await fetch('/api/streams');
+      const data = await response.json();
+      const stream = data.streams[0];
+      if (!stream) {
+        status.textContent = '没有配置任何流';
+        return;
+      }
+
+      const audioUrl = '/media/' + stream.id + '/audio';
+      const eventsUrl = '/media/' + stream.id + '/events';
+      player.src = audioUrl;
+      document.getElementById('direct').href = audioUrl;
+      document.getElementById('events').href = eventsUrl;
+      status.textContent = stream.name + ' · 点击播放';
+
+      const events = new EventSource(eventsUrl);
+      events.addEventListener('track', (event) => {
+        try { track.textContent = JSON.parse(event.data).title; } catch (_) {}
+      });
+    }
+
+    boot().catch((error) => { status.textContent = '加载失败: ' + error; });
+  </script>
+</body>
+</html>

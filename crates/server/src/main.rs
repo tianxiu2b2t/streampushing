@@ -1,11 +1,16 @@
+mod hub;
+mod routes;
+mod state;
+mod worker;
+
 use std::{net::SocketAddr, sync::Arc};
 
-use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
-use serde_json::{Value, json};
-use sp_core::{APP_NAME, Config, version};
+use sp_core::Config;
 use tower_http::trace::TraceLayer;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
+
+use crate::state::{AppState, StreamHandle};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -15,17 +20,21 @@ async fn main() -> anyhow::Result<()> {
 
     let config = Config::load(&config_path)?;
     init_tracing(&config);
+    sp_media::init()?;
 
     let addr: SocketAddr = config.server.bind.parse()?;
-    let config = Arc::new(config);
 
-    let app = Router::new()
-        .route("/healthz", get(healthz))
-        .route("/readyz", get(readyz))
-        .route("/api/version", get(api_version))
-        .fallback(not_found)
-        .with_state(config)
-        .layer(TraceLayer::new_for_http());
+    let mut streams = Vec::new();
+    for stream in &config.streams {
+        let handle = Arc::new(StreamHandle::new(&stream.id, &stream.name));
+        worker::spawn(Arc::clone(&handle), stream.dir.clone(), stream.order);
+        info!(stream = %handle.id, dir = %stream.dir.display(), "spawning stream");
+        streams.push(handle);
+    }
+
+    let state = Arc::new(AppState::new(streams));
+
+    let app = routes::router(state).layer(TraceLayer::new_for_http());
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     info!(%addr, "server listening");
@@ -51,28 +60,6 @@ fn init_tracing(config: &Config) {
     } else {
         builder.init();
     }
-}
-
-async fn healthz() -> &'static str {
-    "ok"
-}
-
-async fn readyz(State(config): State<Arc<Config>>) -> impl IntoResponse {
-    Json(json!({
-        "status": "ready",
-        "streams": config.streams.len(),
-    }))
-}
-
-async fn api_version() -> Json<Value> {
-    Json(json!({
-        "name": APP_NAME,
-        "version": version(),
-    }))
-}
-
-async fn not_found() -> impl IntoResponse {
-    (StatusCode::NOT_FOUND, Json(json!({ "error": "not found" })))
 }
 
 async fn shutdown_signal() {
