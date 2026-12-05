@@ -22,7 +22,7 @@ pub fn spawn(link: &LinkConfig, dir: &Path, global_proxy: Option<&str>) {
 }
 
 fn watch(link: LinkConfig, dir: PathBuf, proxy: Option<String>) {
-    let extension = extension_of(&link.url, &link.script);
+    let extension = extension_of(&link.url);
     let target = dir.join(format!("source.{extension}"));
     let part = dir.join(format!("source.{extension}.part"));
 
@@ -110,7 +110,7 @@ fn resolve_node(link: &LinkConfig, output: &Path) -> anyhow::Result<Option<Strin
     }
 }
 
-fn extension_of(url: &str, script: &Option<String>) -> String {
+fn extension_of(url: &str) -> String {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let candidate = path.rsplit('.').next().unwrap_or("mp3");
 
@@ -119,8 +119,6 @@ fn extension_of(url: &str, script: &Option<String>) -> String {
         && candidate.chars().all(|c| c.is_ascii_alphanumeric())
     {
         candidate.to_ascii_lowercase()
-    } else if script.is_some() {
-        "mp3".to_owned()
     } else {
         "mp3".to_owned()
     }
