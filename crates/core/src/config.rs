@@ -12,6 +12,8 @@ pub struct Config {
     pub streams: Vec<StreamConfig>,
     pub videos: Vec<VideoConfig>,
     pub ingests: Vec<IngestConfig>,
+    pub links: Vec<LinkConfig>,
+    pub proxy: Option<String>,
 }
 
 impl Config {
@@ -157,6 +159,26 @@ impl Default for IngestConfig {
             fps: 30,
             bitrate_kbps: 2500,
             preset: "veryfast".to_owned(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct LinkConfig {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub proxy: Option<String>,
+}
+
+impl Default for LinkConfig {
+    fn default() -> Self {
+        Self {
+            id: "link1".to_owned(),
+            name: "Link 1".to_owned(),
+            url: String::new(),
+            proxy: None,
         }
     }
 }

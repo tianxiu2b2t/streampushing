@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.8.0] - 2026-12-05
+
+### Added
+
+- 外链音频：[[links]] 配置 url/proxy，curl 下载到 data/cache/links/<id>/，
+  下载完成后作为普通音频流播放（/media/<id>/audio），支持全局代理与按链接代理。
+
 ## [0.7.1] - 2026-12-05
 
 ### Changed

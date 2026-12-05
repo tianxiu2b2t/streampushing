@@ -44,6 +44,18 @@ key = "secret"
 port = 1935
 ```
 
+## 外链音频
+
+```toml
+[[links]]
+id = "link1"
+name = "External"
+url = "https://example.com/song.mp3"
+proxy = "http://192.168.2.253:7890"   # 可选，缺省用 [proxy] 或环境变量
+```
+
+下载落到 `data/cache/links/<id>/`，完成后按普通流播放：`/media/<id>/audio`。
+
 ## 快速开始
 
 ```bash

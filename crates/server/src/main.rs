@@ -1,4 +1,5 @@
 mod hub;
+mod link;
 mod routes;
 mod state;
 mod station;
@@ -8,10 +9,9 @@ mod worker;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use sp_core::Config;
+use sp_core::{Config, PlayOrder};
 use sp_media::AudioProfile;
 use tokio::net::TcpListener;
 use tower_http::trace::TraceLayer;
@@ -33,20 +33,44 @@ async fn main() -> anyhow::Result<()> {
     sp_media::init()?;
 
     let addr: SocketAddr = config.server.bind.parse()?;
+    let data_dir = config
+        .cache
+        .dir
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
 
     let mut defs = Vec::new();
-    let mut streams = Vec::new();
-    let mut buses: HashMap<String, Arc<EventBus>> = HashMap::new();
-    let mut stations: HashMap<String, Arc<Mutex<Station>>> = HashMap::new();
 
     for stream in &config.streams {
-        let def = StreamDef {
+        defs.push(StreamDef {
             id: stream.id.clone(),
             name: stream.name.clone(),
             dir: stream.dir.clone(),
             order: stream.order,
-        };
+        });
+    }
 
+    for link in &config.links {
+        let dir = data_dir.join("cache").join("links").join(&link.id);
+        if let Err(err) = std::fs::create_dir_all(&dir) {
+            error!(link = %link.id, %err, "create link cache dir failed");
+        }
+
+        link::spawn(link, &dir, config.proxy.as_deref());
+        defs.push(StreamDef {
+            id: link.id.clone(),
+            name: link.name.clone(),
+            dir,
+            order: PlayOrder::Seq,
+        });
+    }
+
+    let mut streams = Vec::new();
+    let mut buses: HashMap<String, Arc<EventBus>> = HashMap::new();
+    let mut stations: HashMap<String, Arc<Mutex<Station>>> = HashMap::new();
+
+    for def in &defs {
         let bus = Arc::new(EventBus::new());
         buses.insert(def.id.clone(), Arc::clone(&bus));
 
@@ -58,15 +82,7 @@ async fn main() -> anyhow::Result<()> {
 
         info!(stream = %def.id, dir = %def.dir.display(), "spawning stream");
         streams.push(handle);
-        defs.push(def);
     }
-
-    let data_dir = config
-        .cache
-        .dir
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
 
     let mut videos = HashMap::new();
     for video in &config.videos {
