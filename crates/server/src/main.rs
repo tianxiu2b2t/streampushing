@@ -3,6 +3,7 @@ mod routes;
 mod state;
 mod worker;
 
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
@@ -13,6 +14,7 @@ use tower_http::trace::TraceLayer;
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 
+use crate::hub::EventBus;
 use crate::state::{AppState, StreamDef, StreamHandle};
 
 #[tokio::main]
@@ -29,6 +31,7 @@ async fn main() -> anyhow::Result<()> {
 
     let mut defs = Vec::new();
     let mut streams = Vec::new();
+    let mut buses: HashMap<String, Arc<EventBus>> = HashMap::new();
 
     for stream in &config.streams {
         let def = StreamDef {
@@ -38,7 +41,10 @@ async fn main() -> anyhow::Result<()> {
             order: stream.order,
         };
 
-        let handle = Arc::new(StreamHandle::new(&def.id, &def.name));
+        let bus = Arc::new(EventBus::new());
+        buses.insert(def.id.clone(), Arc::clone(&bus));
+
+        let handle = Arc::new(StreamHandle::with_bus(&def.id, &def.name, bus));
         worker::spawn(
             Arc::clone(&handle),
             def.dir.clone(),
@@ -53,7 +59,7 @@ async fn main() -> anyhow::Result<()> {
         defs.push(def);
     }
 
-    let state = Arc::new(AppState::new(defs, streams));
+    let state = Arc::new(AppState::new(defs, streams, buses));
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 
     let listeners = bind_all(addr).await?;

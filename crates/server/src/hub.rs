@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
 use serde::Serialize;
@@ -12,19 +12,51 @@ pub struct TrackEvent {
     pub duration_ms: u64,
 }
 
-pub struct Hub {
-    subscribers: Mutex<Vec<mpsc::Sender<Bytes>>>,
+/// 一路流共享的曲目事件总线：所有质量变体都往这里发，SSE 只订阅一份。
+pub struct EventBus {
     events: broadcast::Sender<TrackEvent>,
     current: Mutex<Option<TrackEvent>>,
 }
 
-impl Hub {
+impl EventBus {
     pub fn new() -> Self {
         let (events, _) = broadcast::channel(64);
         Self {
-            subscribers: Mutex::new(Vec::new()),
             events,
             current: Mutex::new(None),
+        }
+    }
+
+    pub fn set(&self, event: TrackEvent) {
+        *self.current.lock().unwrap() = Some(event.clone());
+        let _ = self.events.send(event);
+    }
+
+    pub fn current(&self) -> Option<TrackEvent> {
+        self.current.lock().unwrap().clone()
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<TrackEvent> {
+        self.events.subscribe()
+    }
+}
+
+impl Default for EventBus {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub struct Hub {
+    subscribers: Mutex<Vec<mpsc::Sender<Bytes>>>,
+    bus: Arc<EventBus>,
+}
+
+impl Hub {
+    pub fn new(bus: Arc<EventBus>) -> Self {
+        Self {
+            subscribers: Mutex::new(Vec::new()),
+            bus,
         }
     }
 
@@ -48,21 +80,6 @@ impl Hub {
     }
 
     pub fn set_track(&self, event: TrackEvent) {
-        *self.current.lock().unwrap() = Some(event.clone());
-        let _ = self.events.send(event);
-    }
-
-    pub fn current(&self) -> Option<TrackEvent> {
-        self.current.lock().unwrap().clone()
-    }
-
-    pub fn events(&self) -> broadcast::Receiver<TrackEvent> {
-        self.events.subscribe()
-    }
-}
-
-impl Default for Hub {
-    fn default() -> Self {
-        Self::new()
+        self.bus.set(event);
     }
 }

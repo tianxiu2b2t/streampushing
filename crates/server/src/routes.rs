@@ -78,7 +78,7 @@ async fn list_streams(State(state): State<Arc<AppState>>) -> Json<Value> {
                 "id": handle.id,
                 "name": handle.name,
                 "tracks": handle.track_list(),
-                "current": handle.hub.current(),
+                "current": state.bus(&handle.id).and_then(|bus| bus.current()),
             })
         })
         .collect();
@@ -190,12 +190,12 @@ async fn audio(
 }
 
 async fn events(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
-    let Some(handle) = state.base(&id) else {
+    let Some(bus) = state.bus(&id) else {
         return not_found().await.into_response();
     };
 
-    let initial = handle.hub.current().into_iter().map(track_event);
-    let live = BroadcastStream::new(handle.hub.events()).filter_map(|item| match item {
+    let initial = bus.current().into_iter().map(track_event);
+    let live = BroadcastStream::new(bus.subscribe()).filter_map(|item| match item {
         Ok(event) => Some(track_event(event)),
         Err(err) => {
             warn!(%err, "sse receiver lagged");

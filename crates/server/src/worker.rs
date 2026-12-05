@@ -76,7 +76,7 @@ fn run(
         }
 
         handle.hub.set_track(TrackEvent {
-            stream: handle.id.clone(),
+            stream: handle.stream.clone(),
             title: track.title.clone(),
             path: track.path.display().to_string(),
             duration_ms: sp_media::duration_ms(&track.path),

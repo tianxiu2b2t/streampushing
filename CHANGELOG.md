@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.3.2] - 2026-12-05
+
+### Fixed
+
+- 曲目事件改为每路流共享的 `EventBus`：任意质量变体在播，SSE 都能收到 track 事件。
+- 事件里的 `stream` 字段改为对外流 id（不再是内部的 `id|bitrate|start|loop` key）。
+
 ## [0.3.1] - 2026-12-05
 
 ### Fixed
