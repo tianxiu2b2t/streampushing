@@ -2,6 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.7.1] - 2026-12-05
+
+### Changed
+
+- 视频源切换到本地 duvet-live.mp4（源 1080p60 HEVC → 输出 1080p30 H.264 6Mbps，2s 分段）。
+
 ## [0.7.0] - 2026-12-05
 
 ### Added

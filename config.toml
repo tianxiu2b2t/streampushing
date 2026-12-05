@@ -25,11 +25,11 @@ order = "seq"
 [[videos]]
 id = "video1"
 name = "Video 1"
-file = "./media/video1/demo.mp4"
-width = 1280
-height = 720
+file = "./media/video1/duvet-live.mp4"
+width = 1920
+height = 1080
 fps = 30
-bitrate_kbps = 2500
+bitrate_kbps = 6000
 preset = "veryfast"
 [[ingests]]
 id = "live1"
